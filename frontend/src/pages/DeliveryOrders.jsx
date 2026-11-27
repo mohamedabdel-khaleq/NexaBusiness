@@ -267,7 +267,9 @@ function DeliveryOrders() {
   }, []);
 
   useEffect(() => {
-    loadData();
+    const timeoutId = window.setTimeout(loadData, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, [loadData]);
 
   const activeDrivers = useMemo(

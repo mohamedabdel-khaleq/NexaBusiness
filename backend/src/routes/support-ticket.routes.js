@@ -24,7 +24,7 @@ const router = express.Router();
 router.post(
   "/",
   authMiddleware,
-  requirePermission("customers.manage"),
+  requirePermission("support.create"),
   validate(createSupportTicketSchema),
   createSupportTicket
 );
@@ -33,7 +33,7 @@ router.post(
 router.get(
   "/",
   authMiddleware,
-  requirePermission("customers.read"),
+  requirePermission("support.read"),
   getAllSupportTickets
 );
 
@@ -41,7 +41,7 @@ router.get(
 router.get(
   "/:id",
   authMiddleware,
-  requirePermission("customers.read"),
+  requirePermission("support.read"),
   getSupportTicketById
 );
 
@@ -49,7 +49,7 @@ router.get(
 router.put(
   "/:id",
   authMiddleware,
-  requirePermission("customers.manage"),
+  requirePermission("support.update"),
   validate(updateSupportTicketSchema),
   updateSupportTicket
 );
@@ -58,7 +58,7 @@ router.put(
 router.post(
   "/:id/messages",
   authMiddleware,
-  requirePermission("customers.manage"),
+  requirePermission("support.update"),
   validate(createSupportMessageSchema),
   addSupportMessage
 );

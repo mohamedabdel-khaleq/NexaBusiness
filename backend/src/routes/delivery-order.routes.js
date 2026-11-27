@@ -48,7 +48,7 @@ router.get(
 router.put(
   "/:id",
   authMiddleware,
-  requirePermission("sales.create"),
+  requirePermission("sales.manage"),
   validate(updateDeliveryOrderSchema),
   updateDeliveryOrder
 );
@@ -57,7 +57,7 @@ router.put(
 router.delete(
   "/:id",
   authMiddleware,
-  requirePermission("sales.create"),
+  requirePermission("sales.manage"),
   deleteDeliveryOrder
 );
 

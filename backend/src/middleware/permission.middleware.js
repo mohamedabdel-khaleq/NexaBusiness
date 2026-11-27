@@ -22,9 +22,10 @@ const requirePermission = (permissionName) => {
         });
       }
 
-      const hasPermission = user.role.permissions.some(
-        (permission) => permission.name === permissionName
+      const permissions = user.role.permissions.map(
+        (permission) => permission.name
       );
+      const hasPermission = permissions.includes(permissionName);
 
       if (!hasPermission) {
         return res.status(403).json({
@@ -32,6 +33,7 @@ const requirePermission = (permissionName) => {
         });
       }
 
+      req.permissions = permissions;
       next();
     } catch (error) {
       console.error("Permission middleware error:", error);

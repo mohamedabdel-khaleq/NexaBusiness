@@ -1,0 +1,43 @@
+{
+  "notice": "All records are fictional demo data. Never load this fixture into production.",
+  "currency": "EGP",
+  "customers": [
+    {
+      "id": 1,
+      "name": "Amina Market",
+      "email": "amina@example.test",
+      "phone": "+201000000001",
+      "address": "Demo District",
+      "createdAt": "2026-01-15T10:00:00.000Z"
+    }
+  ],
+  "products": [
+    {
+      "id": 7,
+      "name": "Demo Olive Oil",
+      "sku": "DEMO-7",
+      "price": 180,
+      "costPrice": 120,
+      "stock": 2,
+      "isActive": true,
+      "category": "Groceries"
+    }
+  ],
+  "sales": [
+    {
+      "id": 21,
+      "customerId": 1,
+      "status": "COMPLETED",
+      "createdAt": "2026-11-27T10:00:00.000Z",
+      "totalAmount": 360,
+      "items": [
+        {
+          "productId": 7,
+          "quantity": 2,
+          "unitPrice": 180,
+          "subtotal": 360
+        }
+      ]
+    }
+  ]
+}

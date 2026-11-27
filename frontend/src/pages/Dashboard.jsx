@@ -1,5 +1,6 @@
 
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -77,10 +78,17 @@ function formatTime(date) {
 {/*DASHBOARD*/}
 export default function Dashboard() {
   const { user, token } = useAuth();
+  const navigate = useNavigate();
   const [dashboardData, setDashboardData] =
     useState(null);
   const [salesData, setSalesData] =
     useState([]);
+  const [trendData, setTrendData] =
+    useState([]);
+  const [trendRange, setTrendRange] =
+    useState(null);
+  const [salesError, setSalesError] =
+    useState("");
   const [selectedPeriod, setSelectedPeriod] =
     useState("30D");
   const [loading, setLoading] =
@@ -88,6 +96,8 @@ export default function Dashboard() {
   const [salesLoading, setSalesLoading] =
     useState(false);
   const [error, setError] =
+    useState("");
+  const [chartError, setChartError] =
     useState("");
   const [refreshing, setRefreshing] =
     useState(false);
@@ -117,6 +127,11 @@ export default function Dashboard() {
           Array.isArray(result?.sales?.sales)
             ? result.sales.sales
             : []
+        );
+        setSalesError(
+          result?.salesUnavailable
+            ? "Recent sales are temporarily unavailable."
+            : ""
         );
       } catch (err) {
         console.error(
@@ -154,6 +169,7 @@ export default function Dashboard() {
 
       try {
         setSalesLoading(true);
+        setChartError("");
 
         const result =
           await getSalesByPeriod(
@@ -163,16 +179,25 @@ export default function Dashboard() {
 
         if (!mounted) return;
 
-        setSalesData(
-          Array.isArray(result?.sales?.sales)
-            ? result.sales.sales
+        setTrendData(
+          Array.isArray(result?.trend)
+            ? result.trend
             : []
         );
+        setTrendRange({
+          from: result.from,
+          to: result.to,
+        });
       } catch (err) {
         console.error(
           "Sales period error:",
           err
         );
+        if (mounted) {
+          setTrendData([]);
+          setTrendRange(null);
+          setChartError("Unable to load sales trend data.");
+        }
       } finally {
         if (mounted) {
           setSalesLoading(false);
@@ -206,6 +231,11 @@ export default function Dashboard() {
           ? result.sales.sales
           : []
       );
+      setSalesError(
+        result?.salesUnavailable
+          ? "Recent sales are temporarily unavailable."
+          : ""
+      );
 
       const periodResult =
         await getSalesByPeriod(
@@ -213,18 +243,22 @@ export default function Dashboard() {
           selectedPeriod
         );
 
-      setSalesData(
-        Array.isArray(
-          periodResult?.sales?.sales
-        )
-          ? periodResult.sales.sales
+      setTrendData(
+        Array.isArray(periodResult?.trend)
+          ? periodResult.trend
           : []
       );
+      setTrendRange({
+        from: periodResult.from,
+        to: periodResult.to,
+      });
+      setChartError("");
     } catch (err) {
       console.error(
         "Refresh error:",
         err
       );
+      setError("Unable to refresh dashboard data.");
     } finally {
       setRefreshing(false);
     }
@@ -236,21 +270,23 @@ export default function Dashboard() {
 
     return [
       {
-        title: "Total Revenue",
+        title: "Revenue this month",
         value: formatCurrency(
-          data.totalRevenue
+          data.monthToDateRevenue
         ),
-        change: "+12.5%",
-        positive: true,
+        change: data.revenueChangePercent,
+        changeLabel: "vs same period last month",
+        positive: (data.revenueChangePercent ?? 0) >= 0,
         icon: DollarSign,
         iconBg: "bg-emerald-50",
         iconColor: "text-emerald-600",
       },
       {
-        title: "Sales / Orders",
-        value: data.totalSales ?? 0,
-        change: "+8.2%",
-        positive: true,
+        title: "Sales this month",
+        value: data.monthToDateSales ?? 0,
+        change: data.salesChangePercent,
+        changeLabel: "vs same period last month",
+        positive: (data.salesChangePercent ?? 0) >= 0,
         icon: ShoppingCart,
         iconBg: "bg-blue-50",
         iconColor: "text-blue-600",
@@ -258,8 +294,7 @@ export default function Dashboard() {
       {
         title: "Products",
         value: data.totalProducts ?? 0,
-        change: "+4.6%",
-        positive: true,
+        detail: `${data.lowStockProducts ?? 0} low in stock`,
         icon: Package,
         iconBg: "bg-violet-50",
         iconColor: "text-violet-600",
@@ -267,8 +302,7 @@ export default function Dashboard() {
       {
         title: "Customers",
         value: data.totalCustomers ?? 0,
-        change: "+6.8%",
-        positive: true,
+        detail: `${data.newCustomersThisMonth ?? 0} added this month`,
         icon: Users,
         iconBg: "bg-amber-50",
         iconColor: "text-amber-600",
@@ -306,7 +340,7 @@ export default function Dashboard() {
             Good morning,{" "}
             {user?.name ||
               user?.username ||
-              "Mohamed"}
+              "there"}
           </h1>
 
           <p className="mt-1 text-sm text-slate-500">
@@ -353,6 +387,85 @@ export default function Dashboard() {
           />
         ))}
       </div>
+
+      <section
+        aria-label="Additional business metrics"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+      >
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+          <p className="text-xs font-medium text-slate-500">Today’s revenue</p>
+          <p className="mt-1 font-bold text-slate-900">
+            {formatCurrency(dashboardData?.todayRevenue)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {dashboardData?.todaySales ?? 0} completed orders
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+          <p className="text-xs font-medium text-slate-500">
+            Average order value
+          </p>
+          <p className="mt-1 font-bold text-slate-900">
+            {formatCurrency(dashboardData?.averageOrderValue)}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+          <p className="text-xs font-medium text-slate-500">
+            Outstanding balance
+          </p>
+          <p className="mt-1 font-bold text-slate-900">
+            {formatCurrency(dashboardData?.totalOutstandingAmount)}
+          </p>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+              <Boxes size={18} />
+            </div>
+            <div>
+              <h2 className="font-bold text-slate-900">Low-stock watch</h2>
+              <p className="text-xs text-slate-500">
+                Active products with five or fewer units
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/inventory")}
+            className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+          >
+            View inventory
+          </button>
+        </div>
+
+        {dashboardData?.lowStockItems?.length ? (
+          <ul className="mt-4 divide-y divide-slate-100">
+            {dashboardData.lowStockItems.map((product) => (
+              <li
+                key={product.id}
+                className="flex items-center justify-between gap-3 py-3"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-slate-800">
+                    {product.name}
+                  </p>
+                  <p className="text-xs text-slate-500">{product.sku}</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                  {product.stock} left
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+            No active products are at the low-stock threshold.
+          </p>
+        )}
+      </section>
 
       {/*SALES OVERVIEW*/}
       <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -421,10 +534,15 @@ export default function Dashboard() {
                 </p>
               </div>
             </div>
+          ) : chartError ? (
+            <p className="flex h-[380px] items-center justify-center text-sm text-red-600">
+              {chartError}
+            </p>
           ) : (
             <SalesChart
-              sales={salesData}
+              sales={trendData}
               period={selectedPeriod}
+              range={trendRange}
             />
           )}
         </div>
@@ -445,20 +563,23 @@ export default function Dashboard() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <QuickAction
             icon={Package}
-            title="Add Product"
-            description="Create a new product"
+            title="Manage Products"
+            description="Review the product catalog"
+            onClick={() => navigate("/products")}
           />
 
           <QuickAction
             icon={Users}
-            title="Add Customer"
-            description="Create a customer"
+            title="Manage Customers"
+            description="Review customer records"
+            onClick={() => navigate("/customers")}
           />
 
           <QuickAction
             icon={Plus}
-            title="Create Sale"
-            description="Create a new invoice"
+            title="Open Sales"
+            description="Review and create sales"
+            onClick={() => navigate("/sales")}
           />
         </div>
       </section>
@@ -478,6 +599,7 @@ export default function Dashboard() {
 
           <button
             type="button"
+            onClick={() => navigate("/sales")}
             className="flex w-fit items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700"
           >
             View all
@@ -488,7 +610,14 @@ export default function Dashboard() {
           </button>
         </div>
 
-        {recentSales.length === 0 ? (
+        {salesError ? (
+          <p
+            className="flex min-h-32 items-center justify-center px-6 text-sm text-amber-700"
+            role="alert"
+          >
+            {salesError}
+          </p>
+        ) : recentSales.length === 0 ? (
           <div className="flex h-48 items-center justify-center">
             <div className="text-center">
               <ShoppingCart
@@ -610,45 +739,30 @@ export default function Dashboard() {
 function SalesChart({
   sales,
   period,
+  range,
 }) {
   const chartData = useMemo(() => {
-    const days =
-      period === "7D"
-        ? 7
-        : period === "30D"
-        ? 30
-        : period === "3M"
-        ? 90
-        : period === "6M"
-        ? 180
-        : 365;
+    if (!range?.from || !range?.to) {
+      return [];
+    }
 
-    const today = new Date();
-
-    today.setHours(
-      0,
-      0,
-      0,
-      0
-    );
+    const firstDate = new Date(`${range.from}T00:00:00.000Z`);
+    const lastDate = new Date(`${range.to}T00:00:00.000Z`);
+    if (
+      Number.isNaN(firstDate.getTime()) ||
+      Number.isNaN(lastDate.getTime()) ||
+      firstDate > lastDate
+    ) {
+      return [];
+    }
 
     const result = [];
     for (
-      let i = days - 1;
-      i >= 0;
-      i--
+      const date = new Date(firstDate);
+      date <= lastDate;
+      date.setUTCDate(date.getUTCDate() + 1)
     ) {
-      const date = new Date(
-        today
-      );
-
-      date.setDate(
-        today.getDate() - i
-      );
-
-      const key = date
-        .toISOString()
-        .split("T")[0];
+      const key = date.toISOString().slice(0, 10);
 
       result.push({
         date: key,
@@ -658,14 +772,15 @@ function SalesChart({
 
     if (Array.isArray(sales)) {
       sales.forEach((sale) => {
-        if (!sale?.createdAt) {
+        const saleDateValue = sale?.date || sale?.createdAt;
+
+        if (!saleDateValue) {
           return;
         }
 
-        const saleDate =
-          new Date(
-            sale.createdAt
-          );
+        const saleDate = sale.date
+          ? new Date(`${sale.date}T00:00:00.000Z`)
+          : new Date(sale.createdAt);
 
         if (
           Number.isNaN(
@@ -675,12 +790,10 @@ function SalesChart({
           return;
         }
 
-        const key = saleDate
-          .toISOString()
-          .split("T")[0];
+        const key = sale.date || saleDate.toISOString().slice(0, 10);
 
         const amount = Number(
-          sale.totalAmount || 0
+          sale.amount ?? sale.totalAmount ?? 0
         );
 
         const day = result.find(
@@ -695,7 +808,7 @@ function SalesChart({
     }
 
     return result;
-  }, [sales, period]);
+  }, [sales, range]);
 
   const displayData = useMemo(() => {
     if (
@@ -1130,11 +1243,15 @@ function StatCard({
   title,
   value,
   change,
+  changeLabel,
+  detail,
   positive,
   icon: Icon,
   iconBg,
   iconColor,
 }) {
+  const hasChange = Number.isFinite(change);
+
   return (
     <div className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
       <div className="flex items-start justify-between">
@@ -1147,23 +1264,23 @@ function StatCard({
           />
         </div>
 
-        <div
-          className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold ${
-            positive
-              ? "bg-emerald-50 text-emerald-600"
-              : "bg-red-50 text-red-600"
-          }`}
-        >
-          {positive ? (
-            <ArrowUpRight size={13} />
-          ) : (
-            <ArrowDownRight
-              size={13}
-            />
-          )}
-
-          {change}
-        </div>
+        {hasChange && (
+          <div
+            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold ${
+              positive
+                ? "bg-emerald-50 text-emerald-600"
+                : "bg-red-50 text-red-600"
+            }`}
+          >
+            {positive ? (
+              <ArrowUpRight size={13} />
+            ) : (
+              <ArrowDownRight size={13} />
+            )}
+            {change > 0 ? "+" : ""}
+            {change}%
+          </div>
+        )}
       </div>
 
       <div className="mt-5">
@@ -1176,41 +1293,10 @@ function StatCard({
         </p>
       </div>
 
-      <div className="mt-4">
-        <Sparkline positive={positive} />
-      </div>
+      <p className="mt-4 min-h-4 text-xs text-slate-500">
+        {hasChange ? changeLabel : detail}
+      </p>
     </div>
-  );
-}
-
-{/*SPARKLINE*/}
-function Sparkline({
-  positive = true,
-}) {
-  return (
-    <svg
-      width="100%"
-      height="32"
-      viewBox="0 0 120 32"
-      preserveAspectRatio="none"
-    >
-      <polyline
-        points={
-          positive
-            ? "0,25 15,23 30,25 45,17 60,20 75,13 90,15 105,7 120,9"
-            : "0,8 15,12 30,10 45,18 60,15 75,23 90,20 105,27 120,24"
-        }
-        fill="none"
-        stroke={
-          positive
-            ? "#10b981"
-            : "#ef4444"
-        }
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }
 
@@ -1219,10 +1305,12 @@ function QuickAction({
   icon: Icon,
   title,
   description,
+  onClick,
 }) {
   return (
     <button
       type="button"
+      onClick={onClick}
       className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md"
     >
       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition group-hover:bg-blue-600 group-hover:text-white">

@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   ChevronLeft,
@@ -782,7 +782,7 @@ function Sales() {
   const [showCreateSale, setShowCreateSale] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
 
-  const fetchSales = async (page = 1, showRefresh = false) => {
+  const fetchSales = useCallback(async (page = 1, showRefresh = false) => {
     if (!token) {
       setLoading(false);
       return;
@@ -825,11 +825,13 @@ function Sales() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [from, to, token]);
 
   useEffect(() => {
-    fetchSales(1);
-  }, [token, from, to]);
+    const timeoutId = window.setTimeout(() => fetchSales(1), 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [fetchSales]);
 
   const filteredSales = useMemo(() => {
     const value = search.trim().toLowerCase();

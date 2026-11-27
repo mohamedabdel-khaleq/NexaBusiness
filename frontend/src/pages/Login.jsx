@@ -37,6 +37,7 @@ function Login() {
   const { login } = useAuth();
 
   const [showPassword, setShowPassword] = useState(false);
+  const [showPasswordHelp, setShowPasswordHelp] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [serverError, setServerError] = useState("");
 
@@ -46,6 +47,9 @@ function Login() {
     formState: { errors },
   } = useForm({
     resolver: zodResolver(loginSchema),
+    defaultValues: {
+      rememberMe: false,
+    },
   });
 
   const onSubmit = async (data) => {
@@ -58,14 +62,10 @@ function Login() {
         data.password
       );
 
-      console.log("LOGIN RESPONSE:", response);
-
-      login(response.user, response.token);
+      login(response.user, response.token, data.rememberMe);
 
       navigate("/dashboard");
     } catch (error) {
-      console.error("LOGIN ERROR:", error);
-
       const message =
         error.response?.data?.message ||
         error.message ||
@@ -382,13 +382,20 @@ function Login() {
 
                   <button
                     type="button"
-                    onClick={() => navigate("/forgot-password")}
+                    onClick={() => setShowPasswordHelp((visible) => !visible)}
                     className="text-xs font-semibold text-blue-600 transition hover:text-blue-700"
                   >
                     Forgot password?
                   </button>
 
                 </div>
+
+                {showPasswordHelp && (
+                  <p className="mb-2 text-xs leading-5 text-slate-500">
+                    Password reset is not configured yet. Please contact your
+                    workspace administrator.
+                  </p>
+                )}
 
                 <div className="relative">
 
@@ -456,6 +463,7 @@ function Login() {
 
                 <input
                   type="checkbox"
+                  {...register("rememberMe")}
                   className="h-4 w-4 rounded border-slate-300 text-blue-600 accent-blue-600"
                 />
 

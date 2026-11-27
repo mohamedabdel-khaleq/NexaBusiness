@@ -18,7 +18,7 @@ const router = express.Router();
 router.put(
   "/:driverId/location",
   authMiddleware,
-  requirePermission("employees.manage"),
+  requirePermission("employees.update"),
   validate(updateDriverLocationSchema),
   updateDriverLocation
 );

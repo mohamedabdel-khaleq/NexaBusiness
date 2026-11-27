@@ -25,7 +25,7 @@ const router = express.Router();
 router.post(
   "/",
   authMiddleware,
-  requirePermission("customers.manage"),
+  requirePermission("customers.create"),
   validate(createCustomerSchema),
   createCustomer
 );
@@ -53,7 +53,7 @@ router.get(
 router.put(
   "/:id",
   authMiddleware,
-  requirePermission("customers.manage"),
+  requirePermission("customers.update"),
   validate(updateCustomerSchema),
   updateCustomer
 );
@@ -63,7 +63,7 @@ router.put(
 router.delete(
   "/:id",
   authMiddleware,
-  requirePermission("customers.manage"),
+  requirePermission("customers.delete"),
   deleteCustomer
 );
 

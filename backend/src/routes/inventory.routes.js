@@ -21,7 +21,7 @@ const router = express.Router();
 router.post(
   "/",
   authMiddleware,
-  requirePermission("inventory.manage"),
+  requirePermission("inventory.create"),
   validate(createInventorySchema),
   createInventoryTransaction
 );

@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   UserRound,
   ShieldCheck,
@@ -26,7 +26,7 @@ const getErrorMessage = (error) => {
 };
 
 export default function Settings() {
-  const { user, setUser, token } = useAuth();
+  const { user, updateUser, token } = useAuth();
 
   const [activeTab, setActiveTab] = useState("profile");
   const [loading, setLoading] = useState(true);
@@ -55,17 +55,15 @@ export default function Settings() {
     message: "",
   });
 
-  const [profileLoaded, setProfileLoaded] = useState(false);
-
   const authConfig = {
     headers: {
       Authorization: `Bearer ${token}`,
     },
   };
 
-  const showNotice = (type, message) => {
+  const showNotice = useCallback((type, message) => {
     setNotice({ type, message });
-  };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,14 +98,8 @@ export default function Settings() {
           email: currentUser.email || "",
         });
 
-        if (setUser) {
-          setUser((previousUser) => ({
-            ...previousUser,
-            ...currentUser,
-          }));
-        }
+        updateUser(currentUser);
 
-        setProfileLoaded(true);
       } catch (error) {
         if (cancelled) return;
 
@@ -129,7 +121,7 @@ export default function Settings() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [showNotice, token, updateUser, user?.email, user?.name]);
 
   const handleProfileChange = (event) => {
     const { name, value } = event.target;
@@ -190,12 +182,7 @@ export default function Settings() {
         email: updatedUser.email,
       });
 
-      if (setUser) {
-        setUser((previousUser) => ({
-          ...previousUser,
-          ...updatedUser,
-        }));
-      }
+      updateUser(updatedUser);
 
       showNotice(
         "success",

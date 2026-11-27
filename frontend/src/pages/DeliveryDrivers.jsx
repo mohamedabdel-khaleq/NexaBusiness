@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Clock3,
   Edit3,
-  MapPin,
   Plus,
   RefreshCw,
   Search,
@@ -125,7 +124,9 @@ function DeliveryDrivers() {
   }, []);
 
   useEffect(() => {
-    loadDrivers();
+    const timeoutId = window.setTimeout(loadDrivers, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, [loadDrivers]);
 
   const stats = useMemo(

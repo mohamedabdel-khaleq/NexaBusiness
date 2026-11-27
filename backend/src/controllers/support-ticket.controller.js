@@ -192,7 +192,7 @@ const updateSupportTicket = async (req, res) => {
 const addSupportMessage = async (req, res) => {
   const ticketId = parseInt(req.params.id);
 
-  const { sender, message } = req.body;
+  const { message } = req.body;
 
   try {
     if (!Number.isInteger(ticketId) || ticketId <= 0) {
@@ -216,7 +216,7 @@ const addSupportMessage = async (req, res) => {
     const newMessage = await prisma.supportMessage.create({
       data: {
         ticketId,
-        sender,
+        sender: req.user.email,
         message,
       },
     });

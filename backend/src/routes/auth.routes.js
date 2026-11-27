@@ -1,14 +1,54 @@
 
 const express = require("express");
 const bcrypt = require("bcrypt");
+const { rateLimit } = require("express-rate-limit");
 const prisma = require("../config/prisma");
 const generateToken = require("../utils/jwt");
 const authMiddleware = require("../middleware/auth.middleware");
 
 const router = express.Router();
+const loginRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  handler: (_req, res) =>
+    res.status(429).json({
+      message: "Too many failed sign-in attempts. Try again later.",
+    }),
+});
+const registrationRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  handler: (_req, res) =>
+    res.status(429).json({
+      message: "Too many registration attempts. Try again later.",
+    }),
+});
+
+const toPublicUser = (user) => ({
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  roleId: user.roleId,
+  roleName: user.role.name,
+  permissions: user.role.permissions.map(({ name }) => name),
+});
+
+const rolePermissionSelection = {
+  name: true,
+  permissions: {
+    select: {
+      name: true,
+    },
+  },
+};
 
 // REGISTER
-router.post("/register", async (req, res) => {
+router.post("/register", registrationRateLimit, async (req, res) => {
   try {
     const { name, email, password } = req.body;
 
@@ -84,7 +124,7 @@ router.post("/register", async (req, res) => {
 });
 
 // LOGIN
-router.post("/login", async (req, res) => {
+router.post("/login", loginRateLimit, async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -101,6 +141,16 @@ router.post("/login", async (req, res) => {
 
     const user = await prisma.user.findUnique({
       where: { email: email.trim() },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        password: true,
+        roleId: true,
+        role: {
+          select: rolePermissionSelection,
+        },
+      },
     });
 
     if (!user) {
@@ -125,12 +175,7 @@ router.post("/login", async (req, res) => {
     return res.status(200).json({
       message: "Login successful",
       token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        roleId: user.roleId,
-      },
+      user: toPublicUser(user),
     });
   } catch (error) {
     console.error("Login error:", error);
@@ -151,6 +196,9 @@ router.get("/me", authMiddleware, async (req, res) => {
         name: true,
         email: true,
         roleId: true,
+        role: {
+          select: rolePermissionSelection,
+        },
       },
     });
 
@@ -160,7 +208,7 @@ router.get("/me", authMiddleware, async (req, res) => {
       });
     }
 
-    return res.status(200).json({ user });
+    return res.status(200).json({ user: toPublicUser(user) });
   } catch (error) {
     console.error("Get current user error:", error);
 
@@ -241,12 +289,15 @@ router.patch("/me", authMiddleware, async (req, res) => {
         name: true,
         email: true,
         roleId: true,
+        role: {
+          select: rolePermissionSelection,
+        },
       },
     });
 
     return res.status(200).json({
       message: "Profile updated successfully",
-      user: updatedUser,
+      user: toPublicUser(updatedUser),
     });
   } catch (error) {
     console.error("Update profile error:", error);

@@ -120,6 +120,7 @@ const getAllCustomers = async (req, res) => {
 
 const getCustomerById = async (req, res) => {
   const { id } = req.params;
+  const canReadSales = req.permissions?.includes("sales.read") === true;
 
   try {
     const customerId = parseInt(id);
@@ -130,11 +131,62 @@ const getCustomerById = async (req, res) => {
       });
     }
 
-    const customer = await prisma.customer.findUnique({
-      where: {
-        id: customerId,
-      },
-    });
+    const [customer, completedPurchaseCount, purchaseSummary] =
+      await Promise.all([
+        prisma.customer.findUnique({
+          where: {
+            id: customerId,
+          },
+          ...(canReadSales && {
+            include: {
+              sales: {
+                orderBy: {
+                  createdAt: "desc",
+                },
+                take: 20,
+                select: {
+                  id: true,
+                  createdAt: true,
+                  totalAmount: true,
+                  status: true,
+                  items: {
+                    select: {
+                      quantity: true,
+                      subtotal: true,
+                      product: {
+                        select: {
+                          id: true,
+                          name: true,
+                          sku: true,
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          }),
+        }),
+        canReadSales
+          ? prisma.sale.count({
+              where: {
+                customerId,
+                status: "COMPLETED",
+              },
+            })
+          : Promise.resolve(null),
+        canReadSales
+          ? prisma.sale.aggregate({
+              where: {
+                customerId,
+                status: "COMPLETED",
+              },
+              _sum: {
+                totalAmount: true,
+              },
+            })
+          : Promise.resolve(null),
+      ]);
 
     if (!customer) {
       return res.status(404).json({
@@ -144,7 +196,16 @@ const getCustomerById = async (req, res) => {
 
     return res.status(200).json({
       message: "Customer retrieved successfully",
-      customer,
+      customer: {
+        ...customer,
+        salesHistoryAvailable: canReadSales,
+        ...(canReadSales && {
+          purchaseSummary: {
+            totalPurchases: completedPurchaseCount,
+            totalSpent: Number(purchaseSummary._sum.totalAmount || 0),
+          },
+        }),
+      },
     });
   } catch (error) {
     console.error("Get customer error:", error);
@@ -189,7 +250,7 @@ const updateCustomer = async (req, res) => {
     } = req.body;
 
     // Check duplicate email
-    if (email !== undefined) {
+    if (email) {
       const duplicateCustomer = await prisma.customer.findFirst({
         where: {
           email,

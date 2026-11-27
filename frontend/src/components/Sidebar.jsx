@@ -14,6 +14,7 @@ import {
   Settings,
   HelpCircle,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 
 const mainNavigation = [
@@ -26,51 +27,67 @@ const mainNavigation = [
     label: "Sales",
     icon: ShoppingCart,
     path: "/sales",
+    requiredPermission: "sales.read",
   },
   {
     label: "Products",
     icon: Package,
     path: "/products",
+    requiredPermission: "products.read",
   },
   {
     label: "Categories",
     icon: Tags,
     path: "/categories",
+    requiredPermission: "categories.read",
   },
   {
     label: "Inventory",
     icon: Boxes,
     path: "/inventory",
+    requiredPermission: "inventory.read",
   },
   {
     label: "Customers",
     icon: Users,
     path: "/customers",
+    requiredPermission: "customers.read",
   },
   {
     label: "Employees",
     icon: UserRoundCog,
     path: "/employees",
+    requiredPermission: "employees.read",
   },
   {
     label: "Users",
     icon: ShieldCheck,
     path: "/users",
+    requiredPermission: "users.manage",
   },
   {
     label: "Delivery Orders",
     icon: Truck,
     path: "/delivery-orders",
+    requiredPermission: "sales.read",
   },
   {
     label: "Delivery Drivers",
     icon: UserRoundCog,
     path: "/delivery-drivers",
+    requiredPermission: "employees.read",
   },
   {
     label: "Payments",
     icon: CreditCard,
     path: "/payments",
+    requiredPermission: "payments.read",
+  },
+  {
+    label: "AI Assistant",
+    icon: Sparkles,
+    path: "/assistant",
+    requiredPermission: "assistant.use",
   },
 ];
 
@@ -79,10 +96,27 @@ const analyticsNavigation = [
     label: "Reports",
     icon: BarChart4,
     path: "/reports",
+    requiredPermission: "sales.read",
   },
 ];
 
-function Sidebar({ mobileOpen, setMobileOpen }) {
+const filterNavigation = (items, permissions = []) =>
+  items.filter(
+    (item) =>
+      !item.requiredPermission ||
+      permissions.includes(item.requiredPermission)
+  );
+
+function Sidebar({ mobileOpen, setMobileOpen, user }) {
+  const displayName = user?.name?.trim() || "Your account";
+  const initials = displayName
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  const permissions = user?.permissions || [];
+
   return (
     <>
       {/* MOBILE OVERLAY */}
@@ -126,7 +160,7 @@ function Sidebar({ mobileOpen, setMobileOpen }) {
         <div className="flex-1 overflow-y-auto px-3 py-6">
           <SidebarSection
             title="MAIN"
-            items={mainNavigation}
+            items={filterNavigation(mainNavigation, permissions)}
             setMobileOpen={setMobileOpen}
           />
 
@@ -134,7 +168,7 @@ function Sidebar({ mobileOpen, setMobileOpen }) {
 
           <SidebarSection
             title="ANALYTICS"
-            items={analyticsNavigation}
+            items={filterNavigation(analyticsNavigation, permissions)}
             setMobileOpen={setMobileOpen}
           />
 
@@ -159,15 +193,15 @@ function Sidebar({ mobileOpen, setMobileOpen }) {
         <div className="shrink-0 border-t border-slate-800 p-3">
           <div className="flex items-center gap-3 rounded-xl bg-slate-900 px-3 py-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-xs font-bold">
-              MA
+              {initials}
             </div>
 
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-white">
-                Mohamed
+                {displayName}
               </p>
               <p className="truncate text-xs text-slate-500">
-                Administrator
+                {user?.email || "Signed-in account"}
               </p>
             </div>
           </div>

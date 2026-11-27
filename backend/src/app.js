@@ -21,10 +21,40 @@ const deliveryLocationRoutes = require("./routes/delivery-location.routes");
 const deliveryTrackingRoutes = require("./routes/delivery-tracking.routes");
 const supportTicketRoutes = require("./routes/support-ticket.routes");
 const userRoutes = require("./routes/user.routes");
+const assistantRoutes = require("./routes/assistant.routes");
 
 const app = express();
+const configuredOrigins = (process.env.CORS_ORIGIN || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean)
+  .map((origin) => new URL(origin).origin);
 
-app.use(cors());
+const isLocalDevelopmentOrigin = (origin) => {
+  try {
+    const url = new URL(origin);
+    return (
+      url.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    );
+  } catch {
+    return false;
+  }
+};
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      callback(
+        null,
+        !origin ||
+          configuredOrigins.includes(origin) ||
+          (process.env.NODE_ENV !== "production" &&
+            isLocalDevelopmentOrigin(origin))
+      );
+    },
+  })
+);
 app.use(express.json());
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 app.use("/api/health", healthRoutes);
@@ -47,6 +77,7 @@ app.use("/api/delivery-drivers", deliveryLocationRoutes);
 app.use("/api/delivery-orders", deliveryTrackingRoutes);
 app.use("/api/support-tickets", supportTicketRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/assistant", assistantRoutes);
 
 
 module.exports = app;

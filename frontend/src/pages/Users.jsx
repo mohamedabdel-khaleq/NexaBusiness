@@ -78,7 +78,9 @@ function UsersPage() {
   }, []);
 
   useEffect(() => {
-    fetchUsers();
+    const timeoutId = window.setTimeout(fetchUsers, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, [fetchUsers]);
 
   const filteredUsers = useMemo(() => {

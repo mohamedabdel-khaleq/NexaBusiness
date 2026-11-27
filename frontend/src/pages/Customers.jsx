@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -27,6 +27,14 @@ function formatDate(date) {
     month: "short",
     day: "numeric",
   });
+}
+
+function formatCurrency(value) {
+  return new Intl.NumberFormat("en-EG", {
+    style: "currency",
+    currency: "EGP",
+    maximumFractionDigits: 2,
+  }).format(Number(value || 0));
 }
 
 function CustomerLoading() {
@@ -71,6 +79,47 @@ function CustomerModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [detailCustomer, setDetailCustomer] = useState(null);
+  const [detailsLoading, setDetailsLoading] = useState(isView);
+  const [detailsError, setDetailsError] = useState("");
+  const customerDetails =
+    detailCustomer?.id === customer?.id ? detailCustomer : customer;
+
+  useEffect(() => {
+    if (!isView || !customer?.id || !token) {
+      return undefined;
+    }
+
+    let active = true;
+
+    API.get(`/customers/${customer.id}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    })
+      .then(({ data }) => {
+        if (active) {
+          setDetailCustomer(data.customer);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setDetailsError(
+            err.response?.data?.message ||
+              "Unable to load purchase history."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setDetailsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [customer?.id, isView, token]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -91,17 +140,12 @@ function CustomerModal({
       return;
     }
 
-    if (!form.email.trim()) {
-      setError("Customer email is required.");
-      return;
-    }
-
     try {
       setSubmitting(true);
 
       const payload = {
         name: form.name.trim(),
-        email: form.email.trim(),
+        email: form.email.trim() || null,
         phone: form.phone.trim(),
         address: form.address.trim(),
       };
@@ -126,8 +170,6 @@ function CustomerModal({
 
       onSuccess();
     } catch (err) {
-      console.error("Customer save error:", err);
-
       setError(
         err.response?.data?.message ||
           "Unable to save customer. Please try again."
@@ -173,11 +215,11 @@ function CustomerModal({
 
               <div className="min-w-0">
                 <h3 className="truncate text-lg font-bold text-slate-900">
-                  {customer?.name || "-"}
+                  {customerDetails?.name || "-"}
                 </h3>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Customer #{customer?.id}
+                  Customer #{customerDetails?.id}
                 </p>
               </div>
             </div>
@@ -195,7 +237,7 @@ function CustomerModal({
                   </p>
 
                   <p className="mt-1 break-all font-medium text-slate-900">
-                    {customer?.email || "-"}
+                    {customerDetails?.email || "-"}
                   </p>
                 </div>
               </div>
@@ -212,7 +254,7 @@ function CustomerModal({
                   </p>
 
                   <p className="mt-1 font-medium text-slate-900">
-                    {customer?.phone || "-"}
+                    {customerDetails?.phone || "-"}
                   </p>
                 </div>
               </div>
@@ -229,7 +271,7 @@ function CustomerModal({
                   </p>
 
                   <p className="mt-1 font-medium text-slate-900">
-                    {customer?.address || "-"}
+                    {customerDetails?.address || "-"}
                   </p>
                 </div>
               </div>
@@ -241,7 +283,7 @@ function CustomerModal({
                   </p>
 
                   <p className="mt-1 font-bold text-slate-900">
-                    #{customer?.id}
+                    #{customerDetails?.id}
                   </p>
                 </div>
 
@@ -251,11 +293,102 @@ function CustomerModal({
                   </p>
 
                   <p className="mt-1 font-bold text-slate-900">
-                    {formatDate(customer?.createdAt)}
+                    {formatDate(customerDetails?.createdAt)}
                   </p>
                 </div>
               </div>
             </div>
+
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-semibold text-slate-900">
+                  Purchase history
+                </h3>
+                {customerDetails?.purchaseSummary && (
+                  <span className="text-xs text-slate-500">
+                    {customerDetails.purchaseSummary.totalPurchases} completed
+                    purchases
+                  </span>
+                )}
+              </div>
+
+              {customerDetails?.salesHistoryAvailable === false && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                  Sales history requires the sales.read permission.
+                </p>
+              )}
+
+              {customerDetails?.purchaseSummary && (
+                <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+                  <p className="text-xs font-medium text-slate-500">
+                    Completed spend
+                  </p>
+                  <p className="mt-1 text-lg font-bold text-slate-900">
+                    {formatCurrency(
+                      customerDetails.purchaseSummary.totalSpent
+                    )}
+                  </p>
+                </div>
+              )}
+
+              {detailsLoading && (
+                <p className="text-sm text-slate-500" role="status">
+                  Loading purchase history...
+                </p>
+              )}
+
+              {detailsError && (
+                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {detailsError}
+                </p>
+              )}
+
+              {!detailsLoading &&
+                !detailsError &&
+                customerDetails?.sales?.length === 0 && (
+                  <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+                    No purchases recorded for this customer.
+                  </p>
+                )}
+
+              {customerDetails?.sales?.map((sale) => (
+                <article
+                  key={sale.id}
+                  className="rounded-xl border border-slate-200 p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-800">
+                        Sale #{sale.id}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {formatDate(sale.createdAt)} · {sale.status}
+                      </p>
+                    </div>
+                    <p className="text-sm font-bold text-slate-900">
+                      {formatCurrency(sale.totalAmount)}
+                    </p>
+                  </div>
+                  {sale.items?.length > 0 && (
+                    <ul className="mt-3 space-y-1 border-t border-slate-100 pt-3">
+                      {sale.items.map((item, index) => (
+                        <li
+                          key={`${sale.id}-${item.product.id}-${index}`}
+                          className="flex justify-between gap-3 text-xs text-slate-600"
+                        >
+                          <span className="min-w-0 truncate">
+                            {item.product.name} × {item.quantity}
+                          </span>
+                          <span className="shrink-0">
+                            {formatCurrency(item.subtotal)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </article>
+              ))}
+            </section>
 
             <button
               onClick={onClose}
@@ -290,7 +423,7 @@ function CustomerModal({
 
             <div>
               <label className="mb-2 block text-sm font-semibold text-slate-700">
-                Email
+                Email (optional)
               </label>
 
               <input
@@ -487,7 +620,7 @@ function Customers() {
 
   const [deleteCustomer, setDeleteCustomer] = useState(null);
 
-  const fetchCustomers = async (
+  const fetchCustomers = useCallback(async (
     page = 1,
     showRefresh = false
   ) => {
@@ -540,7 +673,7 @@ function Customers() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [search, token]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -548,7 +681,7 @@ function Customers() {
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [token, search]);
+  }, [fetchCustomers]);
 
   const openAddModal = () => {
     setModal({

@@ -76,6 +76,10 @@ const permissions = [
     name: "sales.create",
     description: "Create sales",
   },
+  {
+    name: "sales.manage",
+    description: "Manage sales and delivery orders",
+  },
 
   // Inventory
   {
@@ -136,6 +140,43 @@ const permissions = [
     name: "payments.create",
     description: "Create payments",
   },
+
+  // Categories
+  {
+    name: "categories.read",
+    description: "View categories",
+  },
+  {
+    name: "categories.create",
+    description: "Create categories",
+  },
+  {
+    name: "categories.update",
+    description: "Update categories",
+  },
+  {
+    name: "categories.delete",
+    description: "Delete categories",
+  },
+  {
+    name: "assistant.use",
+    description: "Use the AI business assistant",
+  },
+
+  // Customer support
+  {
+    name: "support.read",
+    description: "View support tickets and messages",
+  },
+  {
+    name: "support.create",
+    description: "Create support tickets",
+  },
+  {
+    name: "support.update",
+    description: "Update support tickets and reply to messages",
+  },
+
 ];
 
 async function seedPermissions() {

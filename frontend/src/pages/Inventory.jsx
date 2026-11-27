@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowDown,
@@ -502,7 +502,7 @@ function Inventory() {
 
   const [showAddModal, setShowAddModal] = useState(false);
 
-  const fetchInventory = async (
+  const fetchInventory = useCallback(async (
     page = 1,
     showRefresh = false
   ) => {
@@ -565,7 +565,7 @@ function Inventory() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [search, token]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -573,7 +573,7 @@ function Inventory() {
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [token, search]);
+  }, [fetchInventory]);
 
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {

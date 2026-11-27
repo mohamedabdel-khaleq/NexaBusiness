@@ -39,11 +39,13 @@ const assignPermissions = async () => {
     // USER gets read permissions
     const userPermissionNames = [
       "products.read",
+      "categories.read",
       "sales.read",
       "inventory.read",
       "customers.read",
       "employees.read",
       "payments.read",
+      "support.read",
     ];
 
     const userPermissions = permissions.filter((permission) =>
@@ -56,7 +58,7 @@ const assignPermissions = async () => {
       },
       data: {
         permissions: {
-          connect: userPermissions.map((permission) => ({
+          set: userPermissions.map((permission) => ({
             id: permission.id,
           })),
         },

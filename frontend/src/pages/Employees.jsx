@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BriefcaseBusiness,
   CalendarDays,
@@ -135,7 +135,7 @@ export default function Employees() {
   // FETCH DEPARTMENTS
   // =========================
 
-  const fetchDepartments = async () => {
+  const fetchDepartments = useCallback(async () => {
     if (!token) return;
 
     try {
@@ -182,13 +182,13 @@ export default function Employees() {
     } finally {
       setDepartmentsLoading(false);
     }
-  };
+  }, [token]);
 
   // =========================
   // FETCH EMPLOYEES
   // =========================
 
-  const fetchEmployees = async () => {
+  const fetchEmployees = useCallback(async () => {
     if (!token) return;
 
     try {
@@ -240,7 +240,7 @@ export default function Employees() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [departmentId, limit, page, search, token]);
 
   // =========================
   // INITIAL LOAD
@@ -249,19 +249,18 @@ export default function Employees() {
   useEffect(() => {
     if (!token) return;
 
-    fetchDepartments();
-  }, [token]);
+    const timeoutId = window.setTimeout(fetchDepartments, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [fetchDepartments, token]);
 
   useEffect(() => {
     if (!token) return;
 
-    fetchEmployees();
-  }, [
-    token,
-    page,
-    search,
-    departmentId,
-  ]);
+    const timeoutId = window.setTimeout(fetchEmployees, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [fetchEmployees, token]);
 
   // =========================
   // MEMOS

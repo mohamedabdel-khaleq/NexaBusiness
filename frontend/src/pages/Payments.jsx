@@ -242,11 +242,17 @@ export default function Payments() {
   }, []);
 
   useEffect(() => {
-    fetchPayments();
+    const timeoutId = window.setTimeout(fetchPayments, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, [fetchPayments]);
 
   useEffect(() => {
-    if (modalOpen) fetchSales();
+    if (!modalOpen) return undefined;
+
+    const timeoutId = window.setTimeout(fetchSales, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, [modalOpen, fetchSales]);
 
   const getPaidAmount = useCallback((sale) => {

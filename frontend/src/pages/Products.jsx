@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Search,
   Plus,
@@ -59,7 +59,7 @@ export default function Products() {
   // FETCH PRODUCTS
   // =========================
 
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -100,13 +100,13 @@ export default function Products() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [categoryId, limit, page, search]);
 
   // =========================
   // FETCH CATEGORIES
   // =========================
 
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
       setCategoriesLoading(true);
 
@@ -123,15 +123,19 @@ export default function Products() {
     } finally {
       setCategoriesLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchProducts();
-  }, [page, search, categoryId]);
-
-  useEffect(() => {
-    fetchCategories();
   }, []);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(fetchProducts, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [fetchProducts]);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(fetchCategories, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [fetchCategories]);
 
   // =========================
   // FORM HANDLERS

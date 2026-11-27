@@ -10,6 +10,7 @@ const createCustomerSchema = z.object({
     .string()
     .trim()
     .email("Invalid email address")
+    .nullable()
     .optional(),
 
   phone: z
@@ -34,6 +35,7 @@ const updateCustomerSchema = z.object({
     .string()
     .trim()
     .email("Invalid email address")
+    .nullable()
     .optional(),
 
   phone: z

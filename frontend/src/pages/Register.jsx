@@ -64,18 +64,14 @@ function Register() {
     setServerError("");
 
     try {
-      const response = await registerUser(
+      await registerUser(
         data.name,
         data.email,
         data.password
       );
 
-      console.log("REGISTER RESPONSE:", response);
-
       navigate("/login");
     } catch (error) {
-      console.error("REGISTER ERROR:", error);
-
       const message =
         error.response?.data?.message ||
         "Something went wrong. Please try again.";

@@ -23,7 +23,7 @@ const router = express.Router();
 router.post(
   "/",
   authMiddleware,
-  requirePermission("employees.manage"),
+  requirePermission("employees.create"),
   validate(createDeliveryDriverSchema),
   createDeliveryDriver
 );
@@ -48,7 +48,7 @@ router.get(
 router.put(
   "/:id",
   authMiddleware,
-  requirePermission("employees.manage"),
+  requirePermission("employees.update"),
   validate(updateDeliveryDriverSchema),
   updateDeliveryDriver
 );
@@ -57,7 +57,7 @@ router.put(
 router.delete(
   "/:id",
   authMiddleware,
-  requirePermission("employees.manage"),
+  requirePermission("employees.delete"),
   deleteDeliveryDriver
 );
 

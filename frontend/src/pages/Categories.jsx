@@ -71,7 +71,9 @@ function Categories() {
   }, []);
 
   useEffect(() => {
-    fetchCategories();
+    const timeoutId = window.setTimeout(fetchCategories, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, [fetchCategories]);
 
   const filteredCategories = useMemo(() => {

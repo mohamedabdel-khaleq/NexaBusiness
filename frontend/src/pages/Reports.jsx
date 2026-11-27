@@ -77,7 +77,7 @@ export default function Reports() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const fetchReport = useCallback(async (activeFilters = filters) => {
+  const fetchReport = useCallback(async (activeFilters) => {
     setLoading(true);
     setError("");
 
@@ -105,10 +105,15 @@ export default function Reports() {
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, []);
 
   useEffect(() => {
-    fetchReport(initialFilters);
+    const timeoutId = window.setTimeout(
+      () => fetchReport(initialFilters),
+      0
+    );
+
+    return () => window.clearTimeout(timeoutId);
   }, [fetchReport]);
 
   const handleFilterChange = (event) => {
@@ -168,8 +173,6 @@ export default function Reports() {
 
     try {
       const doc = new jsPDF();
-      const pageWidth = doc.internal.pageSize.getWidth();
-
       doc.setFont("helvetica", "bold");
       doc.setFontSize(21);
       doc.text("NexaBusiness", 14, 20);

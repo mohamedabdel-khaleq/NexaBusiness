@@ -47,7 +47,8 @@ const createSupportMessageSchema = z.object({
   sender: z
     .string()
     .trim()
-    .min(2, "Sender is required"),
+    .min(2, "Sender must be at least 2 characters")
+    .optional(),
 
   message: z
     .string()

@@ -24,7 +24,7 @@ const router = express.Router();
 router.post(
   "/",
   authMiddleware,
-  requirePermission("employees.manage"),
+  requirePermission("employees.create"),
   validate(createDepartmentSchema),
   createDepartment
 );
@@ -49,7 +49,7 @@ router.get(
 router.put(
   "/:id",
   authMiddleware,
-  requirePermission("employees.manage"),
+  requirePermission("employees.update"),
   validate(updateDepartmentSchema),
   updateDepartment
 );
@@ -58,7 +58,7 @@ router.put(
 router.delete(
   "/:id",
   authMiddleware,
-  requirePermission("employees.manage"),
+  requirePermission("employees.delete"),
   deleteDepartment
 );
 

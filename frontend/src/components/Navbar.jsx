@@ -130,13 +130,18 @@ function Navbar({ setMobileOpen }) {
   }, []);
 
   useEffect(() => {
-    fetchNotifications(true);
+    const initialLoadId = window.setTimeout(() => {
+      fetchNotifications(true);
+    }, 0);
 
     const intervalId = setInterval(() => {
       fetchNotifications(false);
     }, 30000);
 
-    return () => clearInterval(intervalId);
+    return () => {
+      window.clearTimeout(initialLoadId);
+      clearInterval(intervalId);
+    };
   }, [fetchNotifications]);
 
   const handleMarkAsRead = async (notificationId) => {
@@ -342,20 +347,27 @@ function Navbar({ setMobileOpen }) {
 
     if (!searchOpen || query.length < 2) {
       searchRequestRef.current += 1;
-      setSearchResults({
-        customers: [],
-        products: [],
-        sales: [],
-      });
-      setSearchLoading(false);
-      setSearchError("");
-      return;
+      const clearResultsId = window.setTimeout(() => {
+        setSearchResults({
+          customers: [],
+          products: [],
+          sales: [],
+        });
+        setSearchLoading(false);
+        setSearchError("");
+      }, 0);
+
+      return () => window.clearTimeout(clearResultsId);
     }
 
     const requestId = ++searchRequestRef.current;
 
-    setSearchLoading(true);
-    setSearchError("");
+    const loadingTimeoutId = window.setTimeout(() => {
+      if (requestId === searchRequestRef.current) {
+        setSearchLoading(true);
+        setSearchError("");
+      }
+    }, 0);
 
     const timeoutId = window.setTimeout(async () => {
       // Each request is independent: one permission error should not
@@ -417,6 +429,7 @@ function Navbar({ setMobileOpen }) {
     }, 300);
 
     return () => {
+      window.clearTimeout(loadingTimeoutId);
       window.clearTimeout(timeoutId);
     };
   }, [searchQuery, searchOpen]);
