@@ -15,6 +15,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
@@ -148,21 +149,14 @@ export default function Employees() {
         },
       });
 
-      console.log(
-        "Departments API response:",
-        response.data
-      );
-
       const departmentsData = Array.isArray(
         response.data?.departments
       )
         ? response.data.departments
-        : [];
-
-      console.log(
-        "Departments loaded:",
-        departmentsData
-      );
+        : null;
+      if (!departmentsData) {
+        throw new Error("The departments response was invalid.");
+      }
 
       setDepartments(departmentsData);
     } catch (error) {
@@ -316,6 +310,7 @@ export default function Employees() {
 
     setFormError("");
     setShowFormModal(true);
+    fetchDepartments();
   };
 
   const openEditModal = (employee) => {
@@ -426,6 +421,16 @@ export default function Employees() {
       setFormError(
         "Department is required."
       );
+      return;
+    }
+
+    if (
+      !departments.some(
+        (department) =>
+          String(department.id) === formData.departmentId
+      )
+    ) {
+      setFormError("Select an available department.");
       return;
     }
 
@@ -1598,6 +1603,8 @@ export default function Employees() {
                       <option value="">
                         {departmentsLoading
                           ? "Loading departments..."
+                          : departmentsError
+                            ? "Unable to load departments"
                           : departments.length ===
                               0
                             ? "No departments available"
@@ -1619,6 +1626,31 @@ export default function Employees() {
                         )
                       )}
                     </select>
+                    {departmentsError && (
+                      <p role="alert" className="mt-2 text-sm text-red-600">
+                        {departmentsError}{" "}
+                        <button
+                          type="button"
+                          onClick={fetchDepartments}
+                          className="font-semibold underline"
+                        >
+                          Retry
+                        </button>
+                      </p>
+                    )}
+                    {!departmentsLoading &&
+                      !departmentsError &&
+                      departments.length === 0 && (
+                        <p className="mt-2 text-sm text-slate-500">
+                          Create a department before adding an employee.{" "}
+                          <Link
+                            to="/departments"
+                            className="font-semibold text-blue-700 underline"
+                          >
+                            Manage departments
+                          </Link>
+                        </p>
+                      )}
                   </div>
                 </div>
 

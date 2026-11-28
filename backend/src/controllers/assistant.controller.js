@@ -1,10 +1,13 @@
-const { createAssistantReply } = require("../services/assistant.service");
+const {
+  createAssistantReply,
+  getConfiguredApiKey,
+} = require("../services/assistant.service");
 
 const createAssistantMessage = async (req, res) => {
-  if (!process.env.OPENAI_API_KEY) {
+  if (!getConfiguredApiKey()) {
     return res.status(503).json({
       message:
-        "AI assistant is not configured. Set OPENAI_API_KEY in the backend environment.",
+        "AI assistant is not configured. Set a valid GEMINI_API_KEY in backend/.env or the backend environment.",
     });
   }
 
@@ -13,10 +16,10 @@ const createAssistantMessage = async (req, res) => {
 
     return res.status(200).json({ reply });
   } catch (error) {
-    console.error("AI assistant request failed:", error.message);
+    console.error("AI assistant request failed:", error.statusCode || "unknown");
 
     return res.status(error.statusCode || 502).json({
-      message: "AI assistant is temporarily unavailable.",
+      message: error.publicMessage || "AI assistant is temporarily unavailable.",
     });
   }
 };

@@ -54,7 +54,9 @@ const getDeliveryTracking = async (req, res) => {
       message: "Delivery tracking retrieved successfully",
       tracking: {
         deliveryOrderId: deliveryOrder.id,
+        deliveryCreatedAt: deliveryOrder.createdAt,
         status: deliveryOrder.status,
+        deliveredAt: deliveryOrder.deliveredAt,
         address: deliveryOrder.address,
         deliveryFee: deliveryOrder.deliveryFee,
         estimatedDeliveryTime:

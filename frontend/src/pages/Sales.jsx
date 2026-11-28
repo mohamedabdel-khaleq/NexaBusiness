@@ -20,6 +20,7 @@ import {
 
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { getSalePaymentSummary } from "./payment.helpers";
 
 function formatCurrency(value) {
   return new Intl.NumberFormat("en-US", {
@@ -141,6 +142,7 @@ function SalesLoading() {
 
 function SaleDetailsModal({ sale, onClose }) {
   if (!sale) return null;
+  const paymentSummary = getSalePaymentSummary(sale);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
@@ -180,7 +182,7 @@ function SaleDetailsModal({ sale, onClose }) {
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <div className="mb-2 flex items-center gap-2 text-slate-500">
                 <ShoppingCart size={16} />
-                <span className="text-xs font-medium">Status</span>
+                <span className="text-xs font-medium">Order Status</span>
               </div>
               <StatusBadge status={sale.status} />
             </div>
@@ -298,6 +300,26 @@ function SaleDetailsModal({ sale, onClose }) {
             <h3 className="mb-3 text-sm font-bold text-slate-900">
               Payment Information
             </h3>
+            <div className="mb-3 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-xs text-slate-500">Payment Status</p>
+                <p className="mt-1 font-semibold text-slate-900">
+                  {paymentSummary.paymentStatus.replaceAll("_", " ")}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-xs text-slate-500">Paid</p>
+                <p className="mt-1 font-semibold text-slate-900">
+                  {formatCurrency(paymentSummary.totalPaid)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-xs text-slate-500">Outstanding</p>
+                <p className="mt-1 font-semibold text-slate-900">
+                  {formatCurrency(paymentSummary.remainingAmount)}
+                </p>
+              </div>
+            </div>
             <div className="overflow-hidden rounded-xl border border-slate-200">
               {sale.payments?.length ? (
                 sale.payments.map((payment) => (
@@ -320,7 +342,7 @@ function SaleDetailsModal({ sale, onClose }) {
                 ))
               ) : (
                 <div className="p-6 text-center text-sm text-slate-500">
-                  No payment information found.
+                  No payment transactions recorded yet.
                 </div>
               )}
             </div>
@@ -723,7 +745,7 @@ function CreateSaleModal({ token, onClose, onCreated }) {
 
               <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
                 <AlertCircle size={16} className="mt-0.5 shrink-0" />
-                Creating this sale will deduct stock and add a sales record.
+                Creating this sale records the order and deducts stock, but does not record payment. Use Payments to record full or partial payments.
               </div>
             </>
           )}
@@ -1076,7 +1098,7 @@ function Sales() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
-                  {["Order", "Customer", "Amount", "Status", "Date"].map(
+                  {["Order", "Customer", "Amount", "Order / Payment Status", "Date"].map(
                     (heading) => (
                       <th
                         key={heading}
@@ -1118,6 +1140,9 @@ function Sales() {
                     </td>
                     <td className="px-5 py-4">
                       <StatusBadge status={sale.status} />
+                      <p className="mt-1 text-xs text-slate-500">
+                        Payment: {getSalePaymentSummary(sale).paymentStatus.replaceAll("_", " ")}
+                      </p>
                     </td>
                     <td className="px-5 py-4">
                       <p className="font-medium text-slate-700">
@@ -1174,6 +1199,12 @@ function Sales() {
                     <p className="text-xs text-slate-400">Date</p>
                     <p className="mt-1 font-medium text-slate-700">
                       {formatDate(sale.createdAt)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-400">Payment</p>
+                    <p className="mt-1 font-medium text-slate-700">
+                      {getSalePaymentSummary(sale).paymentStatus.replaceAll("_", " ")}
                     </p>
                   </div>
                 </div>

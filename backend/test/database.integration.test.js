@@ -28,7 +28,7 @@ test(
 
     process.env.DATABASE_URL = testDatabaseUrl;
     process.env.JWT_SECRET = randomBytes(32).toString("hex");
-    process.env.OPENAI_API_KEY = "";
+    process.env.GEMINI_API_KEY = "";
 
     const bcrypt = require("bcrypt");
     const prisma = require("../src/config/prisma");
@@ -294,6 +294,8 @@ test(
       const { sale } = await saleResponse.json();
       assert.equal(Number(sale.totalAmount), 37.5);
       assert.equal(sale.items.length, 1);
+      assert.equal(sale.status, "COMPLETED");
+      assert.deepEqual(sale.payments, []);
 
       const refreshedProduct = await prisma.product.findUniqueOrThrow({
         where: { id: product.id },
@@ -469,6 +471,8 @@ test(
       const { checkout } = await posResponse.json();
       assert.equal(Number(checkout.sale.totalAmount), 12.5);
       assert.equal(Number(checkout.payment.amount), 12.5);
+      assert.equal(checkout.sale.payments.length, 1);
+      assert.equal(Number(checkout.sale.payments[0].amount), 12.5);
 
       const dashboardResponse = await request("/dashboard", { token });
       assert.equal(dashboardResponse.status, 200);

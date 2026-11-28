@@ -12,10 +12,18 @@ import {
   Eye,
   EyeOff,
   RefreshCw,
+  Palette,
+  Sun,
+  Moon,
 } from "lucide-react";
 
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import {
+  getThemePreference,
+  saveThemePreference,
+  subscribeToThemePreference,
+} from "../services/themePreference";
 
 const getErrorMessage = (error) => {
   return (
@@ -29,6 +37,7 @@ export default function Settings() {
   const { user, updateUser, token } = useAuth();
 
   const [activeTab, setActiveTab] = useState("profile");
+  const [theme, setTheme] = useState(getThemePreference);
   const [loading, setLoading] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
@@ -64,6 +73,14 @@ export default function Settings() {
   const showNotice = useCallback((type, message) => {
     setNotice({ type, message });
   }, []);
+
+  useEffect(
+    () =>
+      subscribeToThemePreference(() => {
+        setTheme(getThemePreference());
+      }),
+    []
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -146,6 +163,18 @@ export default function Settings() {
 
     if (notice.message) {
       setNotice({ type: "", message: "" });
+    }
+  };
+
+  const handleThemeChange = (event) => {
+    const nextTheme = event.target.value;
+
+    try {
+      saveThemePreference(nextTheme);
+      setTheme(nextTheme);
+      showNotice("success", "Appearance preference saved.");
+    } catch (error) {
+      showNotice("error", getErrorMessage(error));
     }
   };
 
@@ -284,6 +313,12 @@ export default function Settings() {
       description: "Password and account security",
       icon: ShieldCheck,
     },
+    {
+      id: "preferences",
+      label: "Preferences",
+      description: "Appearance and display",
+      icon: Palette,
+    },
   ];
 
   if (loading) {
@@ -313,7 +348,7 @@ export default function Settings() {
           </h1>
 
           <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-            Manage your profile and keep your account secure.
+            Manage your profile, preferences, and account security.
           </p>
         </div>
 
@@ -406,13 +441,17 @@ export default function Settings() {
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               {activeTab === "profile"
                 ? "Personal Information"
-                : "Password & Security"}
+                : activeTab === "security"
+                  ? "Password & Security"
+                  : "Preferences"}
             </h2>
 
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               {activeTab === "profile"
                 ? "Update the name and email associated with your account."
-                : "Change your password to help protect your account."}
+                : activeTab === "security"
+                  ? "Change your password to help protect your account."
+                  : "Choose how NexaBusiness looks when you use it."}
             </p>
           </div>
 
@@ -622,6 +661,54 @@ export default function Settings() {
                   </button>
                 </div>
               </form>
+            )}
+
+            {activeTab === "preferences" && (
+              <div className="space-y-5">
+                <fieldset>
+                  <legend className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                    Appearance
+                  </legend>
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    Select the theme used across the application. Your choice
+                    is saved automatically.
+                  </p>
+
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    {[
+                      { value: "light", label: "Light", icon: Sun },
+                      { value: "dark", label: "Dark", icon: Moon },
+                    ].map((option) => {
+                      const Icon = option.icon;
+                      const selected = theme === option.value;
+
+                      return (
+                        <label
+                          key={option.value}
+                          className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition ${
+                            selected
+                              ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-500/10 dark:text-indigo-300"
+                              : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="appearance"
+                            value={option.value}
+                            checked={selected}
+                            onChange={handleThemeChange}
+                            className="h-4 w-4 accent-indigo-600"
+                          />
+                          <Icon className="h-5 w-5" aria-hidden="true" />
+                          <span className="text-sm font-semibold">
+                            {option.label}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              </div>
             )}
           </div>
         </section>

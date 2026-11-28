@@ -102,9 +102,12 @@ const createSale = async (req, res) => {
           },
         });
 
-        await tx.product.update({
+        const stockUpdate = await tx.product.updateMany({
           where: {
             id: item.productId,
+            stock: {
+              gte: item.quantity,
+            },
           },
           data: {
             stock: {
@@ -112,6 +115,26 @@ const createSale = async (req, res) => {
             },
           },
         });
+
+        if (stockUpdate.count === 0) {
+          const currentProduct = await tx.product.findUnique({
+            where: {
+              id: item.productId,
+            },
+            select: {
+              name: true,
+              stock: true,
+            },
+          });
+
+          if (!currentProduct) {
+            throw new Error(`PRODUCT_NOT_FOUND:${item.productId}`);
+          }
+
+          throw new Error(
+            `INSUFFICIENT_STOCK:${currentProduct.name}:${currentProduct.stock}:${item.quantity}`
+          );
+        }
 
         await tx.inventoryTransaction.create({
           data: {

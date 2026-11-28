@@ -19,6 +19,7 @@ const Categories = lazy(() => import("./pages/Categories"));
 const Inventory = lazy(() => import("./pages/Inventory"));
 const Customers = lazy(() => import("./pages/Customers"));
 const Employees = lazy(() => import("./pages/Employees"));
+const Departments = lazy(() => import("./pages/Departments"));
 const DeliveryOrders = lazy(() => import("./pages/DeliveryOrders"));
 const DeliveryDrivers = lazy(() => import("./pages/DeliveryDrivers"));
 const Payments = lazy(() => import("./pages/Payments"));
@@ -121,6 +122,15 @@ function App() {
               element={
                 <RequirePermission permission="employees.read">
                   <Employees />
+                </RequirePermission>
+              }
+            />
+
+            <Route
+              path="/departments"
+              element={
+                <RequirePermission permission="employees.read">
+                  <Departments />
                 </RequirePermission>
               }
             />

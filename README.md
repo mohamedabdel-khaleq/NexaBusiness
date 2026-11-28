@@ -124,8 +124,8 @@ Backend variables are documented in
 | `JWT_SECRET` | Yes | Signs and verifies access tokens; use a strong random value |
 | `PORT` | No | API port; defaults to `5000` |
 | `CORS_ORIGIN` | Yes for production browser clients | Comma-separated frontend origins allowed to call the API |
-| `OPENAI_API_KEY` | No | Enables the AI assistant; keep this server-side only |
-| `OPENAI_MODEL` | No | OpenAI model name; defaults to `gpt-4.1-mini` |
+| `GEMINI_API_KEY` | No | Enables the AI assistant; keep this server-side only |
+| `GEMINI_MODEL` | No | Gemini model name; defaults to `gemini-3.8-flash` |
 
 ### Frontend
 
@@ -135,14 +135,21 @@ Backend variables are documented in
 
 `VITE_*` values are compiled into the browser bundle and are public; never put
 API keys, passwords, or other secrets in frontend environment variables. The
-assistant is unavailable until `OPENAI_API_KEY` is configured on the backend.
+assistant is unavailable until `GEMINI_API_KEY` is configured on the backend.
 
 The assistant endpoint requires the `assistant.use` permission. The provided
 permission assignment script grants it to `ADMIN`, but deployments may assign
-it to other roles deliberately. It sends only conversation messages to OpenAI;
+it to other roles deliberately. It sends only conversation messages to Gemini;
 it does not query or attach NexaBusiness customer, sales, or inventory records.
 User-entered messages are transmitted to the configured provider, so do not
 include passwords, payment credentials, or unnecessary personal information.
+For local use, set `GEMINI_API_KEY` in `backend/.env` and restart the backend.
+The key must stay server-side; the checked-in `.env.example` contains only a
+placeholder, and `GEMINI_MODEL` defaults to `gemini-3.8-flash`. Google currently
+marks Gemini 2.5 Flash as deprecated, with access limited to existing API users
+until December 1, 2026. Check the
+[model documentation](https://ai.google.dev/gemini-api/docs/models/gemini-2.5-flash)
+and use a model available to your API key that supports `generateContent`.
 
 ## API and database
 
@@ -178,7 +185,7 @@ Key endpoints:
   authenticated account, not the request body.
 - `POST /api/assistant/chat` accepts up to eight messages (up to 2,000
   characters each) and requires `assistant.use`. Configure the server-side
-  `OPENAI_API_KEY` to enable it.
+  `GEMINI_API_KEY` to enable it.
 
 The Prisma schema in [backend/prisma/schema.prisma](./backend/prisma/schema.prisma)
 defines users, roles, permissions, products, inventory transactions, customers,
@@ -294,7 +301,7 @@ explicitly checked `DATABASE_URL`.
 7. **Configure deployment secrets:** store `DATABASE_URL` and a strong
    `JWT_SECRET` in the backend hosting secret manager. Configure
    `CORS_ORIGIN` with the exact HTTPS frontend origin(s), comma-separated.
-   `OPENAI_API_KEY` there only if enabling the assistant; never expose it in
+   `GEMINI_API_KEY` there only if enabling the assistant; never expose it in
    the frontend bundle or source control.
 8. **Build and verify:** set the frontend `VITE_API_URL` to the deployed API
    base ending in `/api`, run `npm run build` in `frontend/`, deploy the

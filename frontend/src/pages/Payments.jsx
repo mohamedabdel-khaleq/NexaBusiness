@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CreditCard,
   Plus,
@@ -15,6 +15,10 @@ import {
   Wallet,
 } from "lucide-react";
 import API from "../services/api";
+import {
+  getPaidAmount,
+  getRemainingAmount,
+} from "./payment.helpers";
 
 const PAYMENT_METHODS = [
   { value: "CASH", label: "Cash" },
@@ -103,6 +107,7 @@ export default function Payments() {
   const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const paymentSubmissionInFlight = useRef(false);
 
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
@@ -255,24 +260,6 @@ export default function Payments() {
     return () => window.clearTimeout(timeoutId);
   }, [modalOpen, fetchSales]);
 
-  const getPaidAmount = useCallback((sale) => {
-    return (sale?.payments || []).reduce((total, payment) => {
-      if (String(payment.status || "").toUpperCase() !== "PAID") {
-        return total;
-      }
-
-      return total + Number(payment.amount || 0);
-    }, 0);
-  }, []);
-
-  const getRemainingAmount = useCallback(
-    (sale) => {
-      const total = Number(sale?.totalAmount || 0);
-      return Math.max(0, total - getPaidAmount(sale));
-    },
-    [getPaidAmount]
-  );
-
   const selectedSale = useMemo(
     () => sales.find((sale) => Number(sale.id) === Number(form.saleId)),
     [sales, form.saleId]
@@ -345,6 +332,8 @@ export default function Payments() {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
+    if (paymentSubmissionInFlight.current) return;
+
     setError("");
     setSuccess("");
 
@@ -386,6 +375,7 @@ export default function Payments() {
       return;
     }
 
+    paymentSubmissionInFlight.current = true;
     try {
       setSaving(true);
 
@@ -461,6 +451,7 @@ export default function Payments() {
         )
       );
     } finally {
+      paymentSubmissionInFlight.current = false;
       setSaving(false);
     }
   };

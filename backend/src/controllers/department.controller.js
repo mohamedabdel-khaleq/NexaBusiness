@@ -121,35 +121,37 @@ const updateDepartment = async (req, res) => {
       });
     }
 
-    if (!name) {
-      return res.status(400).json({
-        message: "Department name is required",
-      });
-    }
+    const data = {};
+    if (name !== undefined) {
+      if (!name) {
+        return res.status(400).json({
+          message: "Department name is required",
+        });
+      }
 
-    const duplicateDepartment = await prisma.department.findFirst({
-      where: {
-        name,
-        NOT: {
-          id: parseInt(id),
+      const duplicateDepartment = await prisma.department.findFirst({
+        where: {
+          name,
+          NOT: {
+            id: parseInt(id),
+          },
         },
-      },
-    });
-
-    if (duplicateDepartment) {
-      return res.status(409).json({
-        message: "Department name already exists",
       });
+
+      if (duplicateDepartment) {
+        return res.status(409).json({
+          message: "Department name already exists",
+        });
+      }
+      data.name = name;
     }
+    if (description !== undefined) data.description = description;
 
     const department = await prisma.department.update({
       where: {
         id: parseInt(id),
       },
-      data: {
-        name,
-        description,
-      },
+      data,
     });
 
     return res.status(200).json({

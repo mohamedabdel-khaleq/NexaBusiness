@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowDown,
@@ -300,9 +300,12 @@ function AddTransactionModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const submissionInFlight = useRef(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (submissionInFlight.current) return;
 
     setError("");
 
@@ -311,11 +314,23 @@ function AddTransactionModal({
       return;
     }
 
-    if (!quantity || Number(quantity) <= 0) {
-      setError("Quantity must be greater than zero.");
+    const parsedQuantity = Number(quantity);
+    if (
+      !quantity ||
+      !Number.isInteger(parsedQuantity) ||
+      (type === "ADJUSTMENT"
+        ? parsedQuantity === 0
+        : parsedQuantity <= 0)
+    ) {
+      setError(
+        type === "ADJUSTMENT"
+          ? "Adjustment quantity must be a non-zero whole number."
+          : "Quantity must be a positive whole number."
+      );
       return;
     }
 
+    submissionInFlight.current = true;
     try {
       setSubmitting(true);
 
@@ -324,7 +339,7 @@ function AddTransactionModal({
         {
           productId: Number(productId),
           type,
-          quantity: Number(quantity),
+          quantity: parsedQuantity,
           note: note.trim() || undefined,
         },
         {
@@ -343,6 +358,7 @@ function AddTransactionModal({
           "Unable to create inventory transaction."
       );
     } finally {
+      submissionInFlight.current = false;
       setSubmitting(false);
     }
   };
@@ -419,16 +435,22 @@ function AddTransactionModal({
 
           <div>
             <label className="mb-2 block text-sm font-semibold text-slate-700">
-              Quantity
+              {type === "ADJUSTMENT"
+                ? "Quantity (negative reduces stock)"
+                : "Quantity"}
             </label>
 
             <input
               type="number"
-              min="1"
+              min={type === "ADJUSTMENT" ? undefined : "1"}
               step="1"
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
-              placeholder="Enter quantity"
+              placeholder={
+                type === "ADJUSTMENT"
+                  ? "Enter a positive or negative whole number"
+                  : "Enter quantity"
+              }
               disabled={submitting}
               className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
             />

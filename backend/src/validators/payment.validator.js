@@ -8,7 +8,12 @@ const createPaymentSchema = z.object({
 
   amount: z.coerce
     .number()
-    .positive("Payment amount must be greater than 0"),
+    .positive("Payment amount must be greater than 0")
+    .refine(
+      (amount) =>
+        Math.abs(amount * 100 - Math.round(amount * 100)) <= 1e-6,
+      "Payment amount must have at most 2 decimal places"
+    ),
 
   method: z.enum(
     ["CASH", "CARD", "BANK_TRANSFER", "WALLET"],

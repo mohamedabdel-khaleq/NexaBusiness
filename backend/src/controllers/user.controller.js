@@ -2,33 +2,49 @@ const bcrypt = require("bcrypt");
 const { notifyAdmins } = require("../services/notification.service");
 const prisma = require("../config/prisma");
 
+const ASSIGNABLE_ROLE_NAMES = new Set(["ADMIN", "USER"]);
+const parseUserId = (id) => Number(id);
+
 // Get all users
 const getAllUsers = async (req, res) => {
   try {
-    const users = await prisma.user.findMany({
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        roleId: true,
-        role: {
-          select: {
-            id: true,
-            name: true,
-            description: true,
+    const [users, roles] = await Promise.all([
+      prisma.user.findMany({
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          roleId: true,
+          role: {
+            select: {
+              id: true,
+              name: true,
+              description: true,
+            },
           },
+          createdAt: true,
+          updatedAt: true,
         },
-        createdAt: true,
-        updatedAt: true,
-      },
-      orderBy: {
-        id: "asc",
-      },
-    });
+        orderBy: {
+          id: "asc",
+        },
+      }),
+      prisma.role.findMany({
+        select: {
+          id: true,
+          name: true,
+          description: true,
+        },
+        orderBy: {
+          name: "asc",
+        },
+      }),
+    ]);
 
     return res.status(200).json({
       message: "Users retrieved successfully",
       users,
+      roles,
     });
   } catch (error) {
     console.error("Get users error:", error);
@@ -41,10 +57,10 @@ const getAllUsers = async (req, res) => {
 
 // Get user by ID
 const getUserById = async (req, res) => {
-  const userId = parseInt(req.params.id);
+  const userId = parseUserId(req.params.id);
 
   try {
-    if (!Number.isInteger(userId) || userId <= 0) {
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
       return res.status(400).json({
         message: "User ID must be a positive integer",
       });
@@ -93,7 +109,8 @@ const getUserById = async (req, res) => {
 // Create user
 const createUser = async (req, res) => {
   try {
-    const { name, email, password, roleId } = req.body;
+    const { name, password, roleId } = req.body;
+    const email = req.body.email.trim().toLowerCase();
 
     const existingUser = await prisma.user.findUnique({
       where: {
@@ -111,11 +128,21 @@ const createUser = async (req, res) => {
       where: {
         id: roleId,
       },
+      select: {
+        id: true,
+        name: true,
+      },
     });
 
     if (!role) {
       return res.status(404).json({
         message: "Role not found",
+      });
+    }
+
+    if (!ASSIGNABLE_ROLE_NAMES.has(role.name)) {
+      return res.status(400).json({
+        message: "Only ADMIN and USER roles can be assigned to accounts",
       });
     }
 
@@ -170,6 +197,12 @@ const createUser = async (req, res) => {
   } catch (error) {
     console.error("Create user error:", error);
 
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        message: "Email already exists",
+      });
+    }
+
     return res.status(500).json({
       message: "Internal server error",
     });
@@ -178,10 +211,10 @@ const createUser = async (req, res) => {
 
 // Update user
 const updateUser = async (req, res) => {
-  const userId = parseInt(req.params.id);
+  const userId = parseUserId(req.params.id);
 
   try {
-    if (!Number.isInteger(userId) || userId <= 0) {
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
       return res.status(400).json({
         message: "User ID must be a positive integer",
       });
@@ -191,6 +224,16 @@ const updateUser = async (req, res) => {
       where: {
         id: userId,
       },
+      select: {
+        id: true,
+        email: true,
+        roleId: true,
+        role: {
+          select: {
+            name: true,
+          },
+        },
+      },
     });
 
     if (!existingUser) {
@@ -199,7 +242,11 @@ const updateUser = async (req, res) => {
       });
     }
 
-    const { name, email, password, roleId } = req.body;
+    const { name, password, roleId } = req.body;
+    const email =
+      req.body.email === undefined
+        ? undefined
+        : req.body.email.trim().toLowerCase();
 
     if (email && email !== existingUser.email) {
       const emailExists = await prisma.user.findUnique({
@@ -220,12 +267,48 @@ const updateUser = async (req, res) => {
         where: {
           id: roleId,
         },
+        select: {
+          id: true,
+          name: true,
+        },
       });
 
       if (!role) {
         return res.status(404).json({
           message: "Role not found",
         });
+      }
+
+      if (!ASSIGNABLE_ROLE_NAMES.has(role.name)) {
+        return res.status(400).json({
+          message: "Only ADMIN and USER roles can be assigned to accounts",
+        });
+      }
+
+      if (
+        userId === req.user.id &&
+        req.permissions?.includes("users.manage") &&
+        role.name !== "ADMIN"
+      ) {
+        return res.status(400).json({
+          message: "You cannot remove your own administrator access",
+        });
+      }
+
+      if (existingUser.role?.name === "ADMIN" && role.name !== "ADMIN") {
+        const administratorCount = await prisma.user.count({
+          where: {
+            role: {
+              name: "ADMIN",
+            },
+          },
+        });
+
+        if (administratorCount <= 1) {
+          return res.status(409).json({
+            message: "At least one ADMIN account must remain",
+          });
+        }
       }
     }
 
@@ -276,6 +359,12 @@ const updateUser = async (req, res) => {
   } catch (error) {
     console.error("Update user error:", error);
 
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        message: "Email already exists",
+      });
+    }
+
     return res.status(500).json({
       message: "Internal server error",
     });
@@ -284,10 +373,10 @@ const updateUser = async (req, res) => {
 
 // Change user role
 const updateUserRole = async (req, res) => {
-  const userId = parseInt(req.params.id);
+  const userId = parseUserId(req.params.id);
 
   try {
-    if (!Number.isInteger(userId) || userId <= 0) {
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
       return res.status(400).json({
         message: "User ID must be a positive integer",
       });
@@ -298,6 +387,14 @@ const updateUserRole = async (req, res) => {
     const user = await prisma.user.findUnique({
       where: {
         id: userId,
+      },
+      select: {
+        id: true,
+        role: {
+          select: {
+            name: true,
+          },
+        },
       },
     });
 
@@ -311,12 +408,48 @@ const updateUserRole = async (req, res) => {
       where: {
         id: roleId,
       },
+      select: {
+        id: true,
+        name: true,
+      },
     });
 
     if (!role) {
       return res.status(404).json({
         message: "Role not found",
       });
+    }
+
+    if (!ASSIGNABLE_ROLE_NAMES.has(role.name)) {
+      return res.status(400).json({
+        message: "Only ADMIN and USER roles can be assigned to accounts",
+      });
+    }
+
+    if (
+      userId === req.user.id &&
+      req.permissions?.includes("users.manage") &&
+      role.name !== "ADMIN"
+    ) {
+      return res.status(400).json({
+        message: "You cannot remove your own administrator access",
+      });
+    }
+
+    if (user.role?.name === "ADMIN" && role.name !== "ADMIN") {
+      const administratorCount = await prisma.user.count({
+        where: {
+          role: {
+            name: "ADMIN",
+          },
+        },
+      });
+
+      if (administratorCount <= 1) {
+        return res.status(409).json({
+          message: "At least one ADMIN account must remain",
+        });
+      }
     }
 
     const updatedUser = await prisma.user.update({
@@ -358,10 +491,10 @@ const updateUserRole = async (req, res) => {
 
 // Delete user
 const deleteUser = async (req, res) => {
-  const userId = parseInt(req.params.id);
+  const userId = parseUserId(req.params.id);
 
   try {
-    if (!Number.isInteger(userId) || userId <= 0) {
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
       return res.status(400).json({
         message: "User ID must be a positive integer",
       });
@@ -377,12 +510,49 @@ const deleteUser = async (req, res) => {
       where: {
         id: userId,
       },
+      select: {
+        id: true,
+        role: {
+          select: {
+            name: true,
+          },
+        },
+        _count: {
+          select: {
+            sales: true,
+            notifications: true,
+          },
+        },
+      },
     });
 
     if (!user) {
       return res.status(404).json({
         message: "User not found",
       });
+    }
+
+    if (user._count.sales > 0 || user._count.notifications > 0) {
+      return res.status(409).json({
+        message:
+          "This account has business history or notifications and cannot be deleted",
+      });
+    }
+
+    if (user.role?.name === "ADMIN") {
+      const administratorCount = await prisma.user.count({
+        where: {
+          role: {
+            name: "ADMIN",
+          },
+        },
+      });
+
+      if (administratorCount <= 1) {
+        return res.status(409).json({
+          message: "At least one ADMIN account must remain",
+        });
+      }
     }
 
     await prisma.user.delete({
@@ -396,6 +566,13 @@ const deleteUser = async (req, res) => {
     });
   } catch (error) {
     console.error("Delete user error:", error);
+
+    if (error.code === "P2003") {
+      return res.status(409).json({
+        message:
+          "This account is referenced by business records and cannot be deleted",
+      });
+    }
 
     return res.status(500).json({
       message: "Internal server error",

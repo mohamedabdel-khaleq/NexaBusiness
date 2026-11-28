@@ -6,6 +6,7 @@ import {
   Package,
   Tags,
   Boxes,
+  Building2,
   Users,
   UserRoundCog,
   CreditCard,
@@ -57,6 +58,12 @@ const mainNavigation = [
     label: "Employees",
     icon: UserRoundCog,
     path: "/employees",
+    requiredPermission: "employees.read",
+  },
+  {
+    label: "Departments",
+    icon: Building2,
+    path: "/departments",
     requiredPermission: "employees.read",
   },
   {

@@ -12,26 +12,22 @@ const createPayment = async (req, res) => {
       });
     }
 
-    const sale = await prisma.sale.findUnique({
-      where: {
-        id: parseInt(saleId),
-      },
-      include: {
-        payments: true,
-      },
-    });
-
-    if (!sale) {
-      return res.status(404).json({
-        message: "Sale not found",
+    const parsedSaleId = Number(saleId);
+    if (!Number.isInteger(parsedSaleId) || parsedSaleId <= 0) {
+      return res.status(400).json({
+        message: "Sale ID must be a positive integer",
       });
     }
 
     const paymentAmount = Number(amount);
 
-    if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+    if (
+      !Number.isFinite(paymentAmount) ||
+      paymentAmount <= 0 ||
+      Math.abs(paymentAmount * 100 - Math.round(paymentAmount * 100)) > 1e-6
+    ) {
       return res.status(400).json({
-        message: "Payment amount must be greater than 0",
+        message: "Payment amount must be positive and have at most 2 decimal places",
       });
     }
 
@@ -48,61 +44,90 @@ const createPayment = async (req, res) => {
       });
     }
 
-    // Calculate previous payments
+    const requestedCents = Math.round(paymentAmount * 100);
+    const result = await prisma.$transaction(async (tx) => {
+      // Lock the sale so concurrent payments cannot spend the same balance.
+      await tx.$queryRaw`SELECT "id" FROM "Sale" WHERE "id" = ${parsedSaleId} FOR UPDATE`;
 
-    const totalPaid = sale.payments.reduce(
-      (total, payment) => total + Number(payment.amount),
-      0
-    );
+      const sale = await tx.sale.findUnique({
+        where: {
+          id: parsedSaleId,
+        },
+        include: {
+          payments: true,
+        },
+      });
 
-    const saleTotal = Number(sale.totalAmount);
+      if (!sale) {
+        return { type: "NOT_FOUND" };
+      }
 
-    const remainingAmount = saleTotal - totalPaid;
+      const saleCents = Math.round(Number(sale.totalAmount) * 100);
+      const paidCents = sale.payments.reduce((total, payment) => {
+        if (String(payment.status || "").toUpperCase() !== "PAID") {
+          return total;
+        }
+        return total + Math.round(Number(payment.amount) * 100);
+      }, 0);
+      const remainingCents = Math.max(0, saleCents - paidCents);
 
-    // Prevent overpayment
+      if (requestedCents > remainingCents) {
+        return {
+          type: "OVERPAYMENT",
+          saleCents,
+          paidCents,
+          remainingCents,
+          requestedCents,
+        };
+      }
 
-    if (paymentAmount > remainingAmount) {
-      return res.status(400).json({
-        message: "Payment amount exceeds remaining balance",
-        saleTotal,
-        totalPaid,
-        remainingAmount,
-        requestedAmount: paymentAmount,
+      const payment = await tx.payment.create({
+        data: {
+          saleId: parsedSaleId,
+          amount: requestedCents / 100,
+          method,
+          status: "PAID",
+        },
+      });
+      const newPaidCents = paidCents + requestedCents;
+
+      return {
+        type: "CREATED",
+        payment,
+        summary: {
+          saleTotal: saleCents / 100,
+          totalPaid: newPaidCents / 100,
+          remainingAmount: Math.max(0, saleCents - newPaidCents) / 100,
+          paymentStatus:
+            newPaidCents >= saleCents
+              ? "PAID"
+              : newPaidCents > 0
+                ? "PARTIALLY_PAID"
+                : "UNPAID",
+        },
+      };
+    });
+
+    if (result.type === "NOT_FOUND") {
+      return res.status(404).json({
+        message: "Sale not found",
       });
     }
 
-    // Create payment
-
-    const payment = await prisma.payment.create({
-      data: {
-        saleId: parseInt(saleId),
-        amount: paymentAmount,
-        method,
-        status: "PAID",
-      },
-    });
-
-    // Calculate new payment status
-
-    const newTotalPaid = totalPaid + paymentAmount;
-
-    let paymentStatus = "UNPAID";
-
-    if (newTotalPaid >= saleTotal) {
-      paymentStatus = "PAID";
-    } else if (newTotalPaid > 0) {
-      paymentStatus = "PARTIALLY_PAID";
+    if (result.type === "OVERPAYMENT") {
+      return res.status(400).json({
+        message: "Payment amount exceeds remaining balance",
+        saleTotal: result.saleCents / 100,
+        totalPaid: result.paidCents / 100,
+        remainingAmount: result.remainingCents / 100,
+        requestedAmount: result.requestedCents / 100,
+      });
     }
 
     return res.status(201).json({
       message: "Payment created successfully",
-      payment,
-      summary: {
-        saleTotal,
-        totalPaid: newTotalPaid,
-        remainingAmount: saleTotal - newTotalPaid,
-        paymentStatus,
-      },
+      payment: result.payment,
+      summary: result.summary,
     });
   } catch (error) {
     console.error("Create payment error:", error);

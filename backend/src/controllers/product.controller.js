@@ -1,4 +1,5 @@
 const prisma = require("../config/prisma");
+const { notifyLowStock } = require("../services/notification.service");
 
 // CREATE PRODUCT
 
@@ -52,7 +53,7 @@ const createProduct = async (req, res) => {
 
     const category = await prisma.category.findUnique({
       where: {
-        id: parseInt(categoryId),
+        id: categoryId,
       },
     });
 
@@ -62,6 +63,7 @@ const createProduct = async (req, res) => {
       });
     }
 
+    const initialStock = stock ?? 0;
     const product = await prisma.product.create({
       data: {
         name,
@@ -70,10 +72,27 @@ const createProduct = async (req, res) => {
         description,
         price,
         costPrice,
-        stock: stock || 0,
-        categoryId: parseInt(categoryId),
+        stock: initialStock,
+        categoryId,
+        ...(initialStock > 0 && {
+          inventoryTransactions: {
+            create: {
+              type: "ADJUSTMENT",
+              quantity: initialStock,
+              note: "Opening stock recorded when the product was created",
+            },
+          },
+        }),
       },
     });
+
+    if (initialStock > 0) {
+      try {
+        await notifyLowStock(product);
+      } catch (notificationError) {
+        console.error("New product low-stock notification error:", notificationError);
+      }
+    }
 
     return res.status(201).json({
       message: "Product created successfully",
@@ -291,7 +310,6 @@ const updateProduct = async (req, res) => {
       description,
       price,
       costPrice,
-      stock,
       categoryId,
       isActive,
     } = req.body;
@@ -386,10 +404,6 @@ const updateProduct = async (req, res) => {
 
     if (costPrice !== undefined) {
       updateData.costPrice = costPrice;
-    }
-
-    if (stock !== undefined) {
-      updateData.stock = stock;
     }
 
     if (categoryId !== undefined) {

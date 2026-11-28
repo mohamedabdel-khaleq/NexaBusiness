@@ -58,24 +58,11 @@ const createInventoryTransaction = async (req, res) => {
     }
 
     // VALIDATE PRODUCT ID
-    const parsedProductId = parseInt(productId);
+    const parsedProductId = Number(productId);
 
     if (!Number.isInteger(parsedProductId) || parsedProductId <= 0) {
       return res.status(400).json({
         message: "ProductId must be a positive integer",
-      });
-    }
-
-    // FIND PRODUCT
-    const product = await prisma.product.findUnique({
-      where: {
-        id: parsedProductId,
-      },
-    });
-
-    if (!product) {
-      return res.status(404).json({
-        message: "Product not found",
       });
     }
 
@@ -94,20 +81,43 @@ const createInventoryTransaction = async (req, res) => {
       stockChange = transactionQuantity;
     }
 
-    // CALCULATE NEW STOCK
-    const newStock = product.stock + stockChange;
-
-    // Prevent negative stock
-    if (newStock < 0) {
-      return res.status(400).json({
-        message: "Insufficient stock",
-        currentStock: product.stock,
-        requestedQuantity: transactionQuantity,
-      });
-    }
-
-    // CREATE TRANSACTION + UPDATE STOCK
     const result = await prisma.$transaction(async (tx) => {
+      const stockUpdate = await tx.product.updateMany({
+        where: {
+          id: parsedProductId,
+          ...(stockChange < 0 && {
+            stock: {
+              gte: Math.abs(stockChange),
+            },
+          }),
+        },
+        data: {
+          stock:
+            stockChange > 0
+              ? { increment: stockChange }
+              : { decrement: Math.abs(stockChange) },
+        },
+      });
+
+      if (stockUpdate.count === 0) {
+        const currentProduct = await tx.product.findUnique({
+          where: {
+            id: parsedProductId,
+          },
+          select: {
+            stock: true,
+          },
+        });
+
+        if (!currentProduct) {
+          throw new Error("PRODUCT_NOT_FOUND");
+        }
+
+        throw new Error(
+          `INSUFFICIENT_STOCK:${currentProduct.stock}:${Math.abs(stockChange)}`
+        );
+      }
+
       const transaction = await tx.inventoryTransaction.create({
         data: {
           productId: parsedProductId,
@@ -117,12 +127,9 @@ const createInventoryTransaction = async (req, res) => {
         },
       });
 
-      const updatedProduct = await tx.product.update({
+      const updatedProduct = await tx.product.findUnique({
         where: {
           id: parsedProductId,
-        },
-        data: {
-          stock: newStock,
         },
       });
 
@@ -154,6 +161,22 @@ const createInventoryTransaction = async (req, res) => {
       product: result.product,
     });
   } catch (error) {
+    if (error.message === "PRODUCT_NOT_FOUND") {
+      return res.status(404).json({
+        message: "Product not found",
+      });
+    }
+
+    if (error.message.startsWith("INSUFFICIENT_STOCK:")) {
+      const [, currentStock, requestedQuantity] = error.message.split(":");
+
+      return res.status(400).json({
+        message: "Insufficient stock",
+        currentStock: Number(currentStock),
+        requestedQuantity: Number(requestedQuantity),
+      });
+    }
+
     console.error(
       "Create inventory transaction error:",
       error

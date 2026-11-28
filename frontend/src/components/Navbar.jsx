@@ -33,6 +33,11 @@ import {
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import API from "../services/api";
+import {
+  getThemePreference,
+  saveThemePreference,
+  subscribeToThemePreference,
+} from "../services/themePreference";
 
 function Navbar({ setMobileOpen }) {
   const { user, logout } = useAuth();
@@ -62,7 +67,7 @@ function Navbar({ setMobileOpen }) {
 
   // Theme
   const [darkMode, setDarkMode] = useState(
-    () => localStorage.getItem("theme") === "dark"
+    () => getThemePreference() === "dark"
   );
 
   const notificationRef = useRef(null);
@@ -95,11 +100,18 @@ function Navbar({ setMobileOpen }) {
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
-    localStorage.setItem("theme", darkMode ? "dark" : "light");
   }, [darkMode]);
 
+  useEffect(
+    () =>
+      subscribeToThemePreference(() => {
+        setDarkMode(getThemePreference() === "dark");
+      }),
+    []
+  );
+
   const handleThemeToggle = () => {
-    setDarkMode((previous) => !previous);
+    saveThemePreference(darkMode ? "light" : "dark");
   };
 
   // --------------------------------------------------

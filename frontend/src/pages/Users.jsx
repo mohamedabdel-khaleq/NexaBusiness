@@ -18,12 +18,18 @@ import {
 
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import {
+  ASSIGNABLE_USER_ROLES,
+  filterUsers,
+  getUserManagementStats,
+  getUserRoleName,
+} from "./users.helpers";
 
 const emptyForm = {
   name: "",
   email: "",
   password: "",
-  roleId: "2",
+  roleId: "",
 };
 
 const formatDate = (date) => {
@@ -43,10 +49,12 @@ const formatDate = (date) => {
 function UsersPage() {
   const { user } = useAuth();
 
-  const isAdmin = Number(user?.roleId) === 1;
+  const canManageUsers = user?.permissions?.includes("users.manage") === true;
 
   const [users, setUsers] = useState([]);
+  const [roles, setRoles] = useState([]);
   const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -65,6 +73,7 @@ function UsersPage() {
       const response = await API.get("/users");
 
       setUsers(response.data.users || []);
+      setRoles(response.data.roles || []);
     } catch (err) {
       console.error("Failed to fetch users:", err);
 
@@ -83,36 +92,26 @@ function UsersPage() {
     return () => window.clearTimeout(timeoutId);
   }, [fetchUsers]);
 
-  const filteredUsers = useMemo(() => {
-    const query = search.trim().toLowerCase();
-
-    if (!query) return users;
-
-    return users.filter((item) =>
-      [
-        item.name,
-        item.email,
-        item.role?.name,
-        String(item.id),
-      ]
-        .filter(Boolean)
-        .some((value) =>
-          String(value).toLowerCase().includes(query)
-        )
-    );
-  }, [users, search]);
-
-  const adminCount = users.filter(
-    (item) => Number(item.roleId) === 1
-  ).length;
-
-  const regularUserCount = users.filter(
-    (item) => Number(item.roleId) === 2
-  ).length;
+  const filteredUsers = useMemo(
+    () => filterUsers(users, search, roleFilter),
+    [users, search, roleFilter]
+  );
+  const stats = useMemo(() => getUserManagementStats(users), [users]);
+  const assignableRoles = roles.filter((role) =>
+    ASSIGNABLE_USER_ROLES.has(String(role.name).toUpperCase())
+  );
 
   const openCreateModal = () => {
     setEditingUser(null);
-    setForm(emptyForm);
+    setForm({
+      ...emptyForm,
+      roleId:
+        String(
+          assignableRoles.find(
+            (role) => String(role.name).toUpperCase() === "USER"
+          )?.id || ""
+        ),
+    });
     setFormError("");
     setSuccess("");
     setModalOpen(true);
@@ -125,7 +124,7 @@ function UsersPage() {
       name: item.name || "",
       email: item.email || "",
       password: "",
-      roleId: String(item.roleId ?? 2),
+      roleId: String(item.roleId ?? ""),
     });
 
     setFormError("");
@@ -157,18 +156,24 @@ function UsersPage() {
     setFormError("");
     setSuccess("");
 
-    if (!form.name.trim()) {
-      setFormError("Please enter the user's name.");
-      return;
-    }
-
-    if (!form.email.trim()) {
-      setFormError("Please enter an email address.");
+    if (form.name.trim().length < 2) {
+      setFormError("Name must contain at least 2 characters.");
       return;
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       setFormError("Please enter a valid email address.");
+      return;
+    }
+
+    const selectedRole = assignableRoles.find(
+      (role) => String(role.id) === form.roleId
+    );
+    const roleChanged =
+      editingUser && String(editingUser.roleId) !== form.roleId;
+
+    if ((!editingUser || roleChanged) && !selectedRole) {
+      setFormError("Select an ADMIN or USER role.");
       return;
     }
 
@@ -190,8 +195,11 @@ function UsersPage() {
     const payload = {
       name: form.name.trim(),
       email: form.email.trim(),
-      roleId: Number(form.roleId),
     };
+
+    if (!editingUser || roleChanged) {
+      payload.roleId = Number(form.roleId);
+    }
 
     if (form.password) {
       payload.password = form.password;
@@ -230,10 +238,16 @@ function UsersPage() {
 
     if (roleId === Number(item.roleId)) return;
 
+    const nextRole = assignableRoles.find(
+      (role) => Number(role.id) === roleId
+    );
+    if (!nextRole) {
+      setError("Select a supported ADMIN or USER role.");
+      return;
+    }
+
     const confirmed = window.confirm(
-      `Change ${item.name}'s role to ${
-        roleId === 1 ? "ADMIN" : "USER"
-      }?`
+      `Change ${item.name}'s role to ${nextRole.name}?`
     );
 
     if (!confirmed) return;
@@ -321,7 +335,7 @@ function UsersPage() {
             Refresh
           </button>
 
-          {isAdmin && (
+          {canManageUsers && (
             <button
               type="button"
               onClick={openCreateModal}
@@ -380,7 +394,7 @@ function UsersPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           title="Total Users"
-          value={loading ? "—" : users.length}
+          value={loading ? "—" : stats.total}
           description="All registered accounts"
           icon={Users}
           iconClass="bg-blue-50 text-blue-600"
@@ -388,7 +402,7 @@ function UsersPage() {
 
         <StatCard
           title="Administrators"
-          value={loading ? "—" : adminCount}
+          value={loading ? "—" : stats.administrators}
           description="Accounts with the ADMIN role"
           icon={ShieldCheck}
           iconClass="bg-violet-50 text-violet-600"
@@ -396,7 +410,7 @@ function UsersPage() {
 
         <StatCard
           title="Regular Users"
-          value={loading ? "—" : regularUserCount}
+          value={loading ? "—" : stats.regularUsers}
           description="Accounts with the USER role"
           icon={UserRound}
           iconClass="bg-emerald-50 text-emerald-600"
@@ -420,19 +434,40 @@ function UsersPage() {
             </p>
           </div>
 
-          <div className="relative w-full sm:max-w-xs">
-            <Search
-              size={18}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
+          <div className="flex w-full flex-col gap-2 sm:max-w-xl sm:flex-row">
+            <div className="relative min-w-0 flex-1">
+              <Search
+                size={18}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
 
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search name, email, role..."
-              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-            />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search name, email, role..."
+                aria-label="Search users by name, email, or role"
+                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+              />
+            </div>
+
+            <select
+              aria-label="Filter users by role"
+              value={roleFilter}
+              onChange={(event) => setRoleFilter(event.target.value)}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+            >
+              <option value="all">All roles</option>
+              {Array.from(
+                new Set(roles.map((role) => String(role.name).toUpperCase()))
+              )
+                .sort()
+                .map((roleName) => (
+                  <option key={roleName} value={roleName}>
+                    {roleName}
+                  </option>
+                ))}
+            </select>
           </div>
         </div>
 
@@ -472,7 +507,7 @@ function UsersPage() {
                   <th className="px-6 py-4">Role</th>
                   <th className="px-6 py-4">Created At</th>
                   <th className="px-6 py-4">Last Updated</th>
-                  {isAdmin && (
+                  {canManageUsers && (
                     <th className="px-6 py-4 text-right">
                       Actions
                     </th>
@@ -485,11 +520,9 @@ function UsersPage() {
                   const isCurrentUser =
                     Number(item.id) === Number(user?.id);
 
-                  const roleName =
-                    item.role?.name ||
-                    (Number(item.roleId) === 1
-                      ? "ADMIN"
-                      : "USER");
+                  const roleName = getUserRoleName(item) || "UNKNOWN";
+                  const isAssignableRole =
+                    ASSIGNABLE_USER_ROLES.has(roleName);
 
                   return (
                     <tr
@@ -531,7 +564,9 @@ function UsersPage() {
                       </td>
 
                       <td className="px-6 py-4">
-                        {isAdmin && !isCurrentUser ? (
+                        {canManageUsers &&
+                        !isCurrentUser &&
+                        isAssignableRole ? (
                           <select
                             aria-label={`Role for ${item.name}`}
                             value={String(item.roleId)}
@@ -540,18 +575,21 @@ function UsersPage() {
                             }
                             className="max-w-[150px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10"
                           >
-                            <option value="1">ADMIN</option>
-                            <option value="2">USER</option>
+                            {assignableRoles.map((role) => (
+                              <option key={role.id} value={String(role.id)}>
+                                {role.name}
+                              </option>
+                            ))}
                           </select>
                         ) : (
                           <span
                             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
-                              Number(item.roleId) === 1
+                              roleName === "ADMIN"
                                 ? "bg-violet-50 text-violet-700"
                                 : "bg-emerald-50 text-emerald-700"
                             }`}
                           >
-                            {Number(item.roleId) === 1 ? (
+                            {roleName === "ADMIN" ? (
                               <ShieldCheck size={14} />
                             ) : (
                               <UserRound size={14} />
@@ -575,7 +613,7 @@ function UsersPage() {
                         {formatDate(item.updatedAt)}
                       </td>
 
-                      {isAdmin && (
+                      {canManageUsers && (
                         <td className="px-6 py-4">
                           <div className="flex items-center justify-end gap-2">
                             <button
@@ -697,6 +735,8 @@ function UsersPage() {
                     onChange={handleInputChange}
                     placeholder="Enter full name"
                     autoComplete="name"
+                    minLength={2}
+                    maxLength={100}
                     required
                     disabled={saving}
                     className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:bg-slate-50"
@@ -719,6 +759,7 @@ function UsersPage() {
                     onChange={handleInputChange}
                     placeholder="name@example.com"
                     autoComplete="email"
+                    maxLength={254}
                     required
                     disabled={saving}
                     className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:bg-slate-50"
@@ -764,31 +805,47 @@ function UsersPage() {
                   </div>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="user-role"
-                    className="mb-2 block text-sm font-medium text-slate-700"
-                  >
-                    User Role
-                  </label>
+                {(!editingUser ||
+                  ASSIGNABLE_USER_ROLES.has(getUserRoleName(editingUser))) && (
+                  <div>
+                    <label
+                      htmlFor="user-role"
+                      className="mb-2 block text-sm font-medium text-slate-700"
+                    >
+                      User Role
+                    </label>
 
-                  <select
-                    id="user-role"
-                    name="roleId"
-                    value={form.roleId}
-                    onChange={handleInputChange}
-                    disabled={saving}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:bg-slate-50"
-                  >
-                    <option value="1">ADMIN — Administrator</option>
-                    <option value="2">USER — Regular User</option>
-                  </select>
+                    <select
+                      id="user-role"
+                      name="roleId"
+                      value={form.roleId}
+                      onChange={handleInputChange}
+                      required={!editingUser}
+                      disabled={
+                        saving ||
+                        (editingUser &&
+                          Number(editingUser.id) === Number(user?.id))
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:bg-slate-50"
+                    >
+                      {!editingUser && <option value="">Select a role</option>}
+                      {assignableRoles.map((role) => (
+                        <option key={role.id} value={String(role.id)}>
+                          {String(role.name).toUpperCase() === "ADMIN"
+                            ? "ADMIN — Administrator"
+                            : "USER — Regular User"}
+                        </option>
+                      ))}
+                    </select>
 
-                  <p className="mt-2 text-xs text-slate-500">
-                    Access is determined by the permissions assigned
-                    to this role on the backend.
-                  </p>
-                </div>
+                    <p className="mt-2 text-xs text-slate-500">
+                      {editingUser &&
+                      Number(editingUser.id) === Number(user?.id)
+                        ? "Your own role cannot be changed here."
+                        : "Access is determined by the permissions assigned to this role."}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-col-reverse gap-3 border-t border-slate-100 bg-slate-50/70 px-6 py-4 sm:flex-row sm:justify-end">

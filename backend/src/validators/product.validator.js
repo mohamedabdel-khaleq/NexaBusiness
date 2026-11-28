@@ -5,22 +5,26 @@ const createProductSchema = z
     name: z
       .string()
       .trim()
-      .min(1, "Product name is required"),
+      .min(2, "Product name must be at least 2 characters")
+      .max(100, "Product name must not exceed 100 characters"),
 
     sku: z
       .string()
       .trim()
-      .min(1, "SKU is required"),
+      .min(1, "SKU is required")
+      .max(100, "SKU must not exceed 100 characters"),
 
     barcode: z
       .string()
       .trim()
-      .min(1, "Barcode is required")
-      .optional(),
+      .max(100, "Barcode must not exceed 100 characters")
+      .optional()
+      .transform((value) => value || undefined),
 
     description: z
       .string()
       .trim()
+      .max(1000, "Description must not exceed 1000 characters")
       .optional(),
 
     price: z
@@ -62,24 +66,28 @@ const updateProductSchema = z
     name: z
       .string()
       .trim()
-      .min(1, "Product name is required")
+      .min(2, "Product name must be at least 2 characters")
+      .max(100, "Product name must not exceed 100 characters")
       .optional(),
 
     sku: z
       .string()
       .trim()
       .min(1, "SKU is required")
+      .max(100, "SKU must not exceed 100 characters")
       .optional(),
 
     barcode: z
       .string()
       .trim()
-      .min(1, "Barcode is required")
-      .optional(),
+      .max(100, "Barcode must not exceed 100 characters")
+      .optional()
+      .transform((value) => value || undefined),
 
     description: z
       .string()
       .trim()
+      .max(1000, "Description must not exceed 1000 characters")
       .optional(),
 
     price: z
@@ -92,13 +100,6 @@ const updateProductSchema = z
       .coerce
       .number()
       .nonnegative("Cost price cannot be negative")
-      .optional(),
-
-    stock: z
-      .coerce
-      .number()
-      .int("Stock must be an integer")
-      .nonnegative("Stock cannot be negative")
       .optional(),
 
     isActive: z

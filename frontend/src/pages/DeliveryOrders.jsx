@@ -17,7 +17,12 @@ import {
   X,
 } from "lucide-react";
 
+import { useAuth } from "../context/AuthContext";
 import API from "../services/api";
+import {
+  getDriverLocationFreshness,
+  getTrackingArrivalInfo,
+} from "./deliveryTracking.helpers";
 
 const STATUS_OPTIONS = [
   "PENDING",
@@ -191,6 +196,11 @@ function ModalHeader({ title, subtitle, onClose }) {
 }
 
 function DeliveryOrders() {
+  const { user } = useAuth();
+  const canManageDeliveries =
+    Array.isArray(user?.permissions) &&
+    user.permissions.includes("sales.manage");
+
   const [orders, setOrders] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [sales, setSales] = useState([]);
@@ -288,6 +298,14 @@ function DeliveryOrders() {
     }),
     [orders]
   );
+
+  const trackingArrivalInfo = tracking
+    ? getTrackingArrivalInfo(
+        tracking.status,
+        tracking.deliveredAt,
+        tracking.estimatedDeliveryTime
+      )
+    : null;
 
   const filteredOrders = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -762,7 +780,8 @@ function DeliveryOrders() {
                             Not assigned
                           </span>
 
-                          {order.status === "PENDING" && (
+                          {canManageDeliveries &&
+                            order.status === "PENDING" && (
                             <select
                               value=""
                               disabled={saving || activeDrivers.length === 0}
@@ -776,7 +795,7 @@ function DeliveryOrders() {
                                 {activeDrivers.length
                                   ? "Select driver"
                                   : "No active drivers"}
-                              </option>
+                                </option>
 
                               {activeDrivers.map((driver) => (
                                 <option key={driver.id} value={driver.id}>
@@ -826,7 +845,8 @@ function DeliveryOrders() {
                           <MapPin size={16} />
                         </button>
 
-                        {NEXT_STATUSES[order.status]?.length > 0 && (
+                        {canManageDeliveries &&
+                          NEXT_STATUSES[order.status]?.length > 0 && (
                           <select
                             aria-label={`Update status for ${getOrderNumber(order)}`}
                             value=""
@@ -1155,7 +1175,9 @@ function DeliveryOrders() {
               )}
 
             {/* Assign driver directly from details as well */}
-            {detailsOrder.status === "PENDING" && !detailsOrder.driver && (
+            {canManageDeliveries &&
+              detailsOrder.status === "PENDING" &&
+              !detailsOrder.driver && (
               <Field label="Assign driver">
                 <select
                   value=""
@@ -1228,7 +1250,7 @@ function DeliveryOrders() {
         >
           <ModalHeader
             title="Delivery tracking"
-            subtitle="Latest recorded delivery status and driver location."
+            subtitle="Latest delivery status and verified driver location."
             onClose={() => {
               if (!trackingLoading) setTracking(null);
             }}
@@ -1289,8 +1311,15 @@ function DeliveryOrders() {
                         Last recorded coordinates
                       </p>
 
-                      {tracking.driver.latitude != null &&
-                      tracking.driver.longitude != null ? (
+                      {tracking.driver.latitude == null ||
+                      tracking.driver.longitude == null ? (
+                        <p className="mt-1 text-sm text-slate-500">
+                          No location has been recorded yet.
+                        </p>
+                      ) : getDriverLocationFreshness(
+                          tracking.driver.locationUpdatedAt,
+                          tracking.deliveryCreatedAt
+                        ) === "current" ? (
                         <>
                           <p className="mt-1 font-mono text-sm text-slate-800 dark:text-slate-200">
                             {tracking.driver.latitude},{" "}
@@ -1306,9 +1335,18 @@ function DeliveryOrders() {
                             Open location in Maps
                           </a>
                         </>
+                      ) : getDriverLocationFreshness(
+                          tracking.driver.locationUpdatedAt,
+                          tracking.deliveryCreatedAt
+                        ) === "stale" ? (
+                        <p className="mt-1 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                          This location was recorded before the delivery was
+                          created and is historical, not a current position.
+                        </p>
                       ) : (
-                        <p className="mt-1 text-sm text-slate-500">
-                          No location has been recorded yet.
+                        <p className="mt-1 rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          The location timestamp is unavailable, so its
+                          freshness cannot be verified.
                         </p>
                       )}
 
@@ -1333,9 +1371,12 @@ function DeliveryOrders() {
                   </p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950">
-                  <p className="text-xs text-slate-500">Estimated arrival</p>
+                  <p className="text-xs text-slate-500">
+                    {trackingArrivalInfo.label}
+                  </p>
                   <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">
-                    {formatDate(tracking.estimatedDeliveryTime)}
+                    {trackingArrivalInfo.message ||
+                      formatDate(trackingArrivalInfo.timestamp)}
                   </p>
                 </div>
               </div>

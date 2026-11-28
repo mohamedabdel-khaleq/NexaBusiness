@@ -16,16 +16,24 @@ import { useAuth } from "../context/AuthContext";
 export default function Products() {
   const { user } = useAuth();
 
-  const isAdmin = user?.roleId === 1;
+  const canCreateProducts =
+    user?.permissions?.includes("products.create") === true;
+  const canUpdateProducts =
+    user?.permissions?.includes("products.update") === true;
+  const canDeleteProducts =
+    user?.permissions?.includes("products.delete") === true;
+  const canManageProducts = canUpdateProducts || canDeleteProducts;
 
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [formError, setFormError] = useState("");
 
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -50,7 +58,7 @@ export default function Products() {
     description: "",
     price: "",
     costPrice: "",
-    stock: "",
+    stock: "0",
     categoryId: "",
     isActive: true,
   });
@@ -59,21 +67,21 @@ export default function Products() {
   // FETCH PRODUCTS
   // =========================
 
-  const fetchProducts = useCallback(async () => {
+  const fetchProducts = useCallback(async ({ resetFilters = false } = {}) => {
     try {
       setLoading(true);
       setError("");
 
       const params = {
-        page,
+        page: resetFilters ? 1 : page,
         limit,
       };
 
-      if (search.trim()) {
+      if (!resetFilters && search.trim()) {
         params.search = search.trim();
       }
 
-      if (categoryId) {
+      if (!resetFilters && categoryId) {
         params.categoryId = categoryId;
       }
 
@@ -144,6 +152,7 @@ export default function Products() {
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
 
+    setFormError("");
     setFormData((prev) => ({
       ...prev,
       [name]: type === "checkbox" ? checked : value,
@@ -158,7 +167,7 @@ export default function Products() {
       description: "",
       price: "",
       costPrice: "",
-      stock: "",
+      stock: "0",
       categoryId: "",
       isActive: true,
     });
@@ -170,6 +179,7 @@ export default function Products() {
     resetForm();
     setShowModal(true);
     setError("");
+    setFormError("");
   };
 
   const openEditModal = (product) => {
@@ -189,10 +199,12 @@ export default function Products() {
 
     setShowModal(true);
     setError("");
+    setFormError("");
   };
 
   const closeModal = () => {
     setShowModal(false);
+    setFormError("");
     resetForm();
   };
 
@@ -205,57 +217,70 @@ export default function Products() {
 
     try {
       setError("");
+      setFormError("");
       setSuccess("");
 
-      if (!formData.name.trim()) {
-        setError("Product name is required");
+      const name = formData.name.trim();
+      const sku = formData.sku.trim();
+      const price = Number(formData.price);
+      const costPrice = Number(formData.costPrice);
+      const stock = formData.stock === "" ? 0 : Number(formData.stock);
+      const isEditing = Boolean(editingProduct);
+
+      if (name.length < 2) {
+        setFormError("Product name must contain at least 2 characters.");
         return;
       }
 
-      if (!formData.sku.trim()) {
-        setError("SKU is required");
+      if (!sku) {
+        setFormError("SKU is required.");
         return;
       }
 
-      if (formData.price === "") {
-        setError("Selling price is required");
-        return;
-      }
-
-      if (formData.costPrice === "") {
-        setError("Cost price is required");
-        return;
-      }
-
-      if (!formData.categoryId) {
-        setError("Category is required");
+      if (formData.price === "" || !Number.isFinite(price) || price <= 0) {
+        setFormError("Enter a selling price greater than zero.");
         return;
       }
 
       if (
-        Number(formData.costPrice) >
-        Number(formData.price)
+        formData.costPrice === "" ||
+        !Number.isFinite(costPrice) ||
+        costPrice < 0
       ) {
-        setError(
-          "Cost price cannot be greater than selling price"
-        );
+        setFormError("Enter a valid cost price.");
+        return;
+      }
+
+      if (!formData.categoryId) {
+        setFormError("Select a category.");
+        return;
+      }
+
+      if (!isEditing && (!Number.isInteger(stock) || stock < 0)) {
+        setFormError("Initial stock must be a whole number of zero or more.");
+        return;
+      }
+
+      if (costPrice > price) {
+        setFormError("Cost price cannot be greater than selling price.");
         return;
       }
 
       const payload = {
-        name: formData.name.trim(),
-        sku: formData.sku.trim(),
+        name,
+        sku,
         barcode: formData.barcode.trim() || undefined,
-        description:
-          formData.description.trim() || undefined,
-        price: Number(formData.price),
-        costPrice: Number(formData.costPrice),
-        stock:
-          formData.stock === ""
-            ? 0
-            : Number(formData.stock),
+        description: formData.description.trim() || undefined,
+        price,
+        costPrice,
         categoryId: Number(formData.categoryId),
       };
+
+      if (!isEditing) {
+        payload.stock = stock;
+      }
+
+      setSaving(true);
 
       if (editingProduct) {
         payload.isActive = formData.isActive;
@@ -273,14 +298,29 @@ export default function Products() {
       }
 
       closeModal();
-      await fetchProducts();
+
+      if (isEditing) {
+        await fetchProducts();
+      } else {
+        const filtersWereActive =
+          search !== "" || categoryId !== "" || page !== 1;
+        setSearch("");
+        setCategoryId("");
+        setPage(1);
+
+        if (!filtersWereActive) {
+          await fetchProducts({ resetFilters: true });
+        }
+      }
     } catch (err) {
       console.error("Save product error:", err);
 
-      setError(
+      setFormError(
         err.response?.data?.message ||
-          "Failed to save product"
+          "Failed to save product. Please try again."
       );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -390,7 +430,7 @@ export default function Products() {
           </div>
         </div>
 
-        {isAdmin && (
+        {canCreateProducts && (
           <button
             type="button"
             onClick={openAddModal}
@@ -511,7 +551,7 @@ export default function Products() {
                   Status
                 </th>
 
-                {isAdmin && (
+                {canManageProducts && (
                   <th className="px-6 py-4 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">
                     Actions
                   </th>
@@ -523,7 +563,7 @@ export default function Products() {
               {loading ? (
                 <tr>
                   <td
-                    colSpan={isAdmin ? 7 : 6}
+                    colSpan={canManageProducts ? 7 : 6}
                     className="px-6 py-12 text-center text-sm text-gray-500"
                   >
                     Loading products...
@@ -532,7 +572,7 @@ export default function Products() {
               ) : products.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={isAdmin ? 7 : 6}
+                    colSpan={canManageProducts ? 7 : 6}
                     className="px-6 py-12 text-center text-sm text-gray-500"
                   >
                     No products found.
@@ -606,30 +646,32 @@ export default function Products() {
 
                     {/* ACTIONS */}
 
-                    {isAdmin && (
+                    {canManageProducts && (
                       <td className="px-6 py-4">
                         <div className="flex justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openEditModal(product)
-                            }
-                            className="rounded-lg p-2 text-gray-500 transition hover:bg-indigo-50 hover:text-indigo-600"
-                            title="Edit"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
+                          {canUpdateProducts && (
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(product)}
+                              aria-label={`Edit ${product.name}`}
+                              className="rounded-lg p-2 text-gray-500 transition hover:bg-indigo-50 hover:text-indigo-600"
+                              title="Edit"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                          )}
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleDelete(product.id)
-                            }
-                            className="rounded-lg p-2 text-gray-500 transition hover:bg-red-50 hover:text-red-600"
-                            title="Delete"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                          {canDeleteProducts && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(product.id)}
+                              aria-label={`Delete ${product.name}`}
+                              className="rounded-lg p-2 text-gray-500 transition hover:bg-red-50 hover:text-red-600"
+                              title="Delete"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     )}
@@ -687,12 +729,20 @@ export default function Products() {
 
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="product-modal-title"
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+          >
             {/* MODAL HEADER */}
 
             <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
               <div>
-                <h2 className="text-lg font-bold text-gray-900">
+                <h2
+                  id="product-modal-title"
+                  className="text-lg font-bold text-gray-900"
+                >
                   {editingProduct
                     ? "Edit Product"
                     : "Add Product"}
@@ -708,6 +758,8 @@ export default function Products() {
               <button
                 type="button"
                 onClick={closeModal}
+                disabled={saving}
+                aria-label="Close product form"
                 className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600"
               >
                 <X className="h-5 w-5" />
@@ -720,19 +772,32 @@ export default function Products() {
               onSubmit={handleSubmit}
               className="space-y-5 p-6"
             >
+              {formError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                >
+                  {formError}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                 {/* NAME */}
 
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-gray-700">
+                  <label htmlFor="product-name" className="mb-1.5 block text-sm font-medium text-gray-700">
                     Product Name *
                   </label>
 
                   <input
+                    id="product-name"
                     name="name"
                     value={formData.name}
                     onChange={handleChange}
                     placeholder="Enter product name"
+                    minLength={2}
+                    maxLength={100}
+                    required
                     className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                   />
                 </div>
@@ -740,15 +805,18 @@ export default function Products() {
                 {/* SKU */}
 
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-gray-700">
+                  <label htmlFor="product-sku" className="mb-1.5 block text-sm font-medium text-gray-700">
                     SKU *
                   </label>
 
                   <input
+                    id="product-sku"
                     name="sku"
                     value={formData.sku}
                     onChange={handleChange}
                     placeholder="e.g. PROD-001"
+                    maxLength={100}
+                    required
                     className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                   />
                 </div>
@@ -756,15 +824,17 @@ export default function Products() {
                 {/* BARCODE */}
 
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-gray-700">
+                  <label htmlFor="product-barcode" className="mb-1.5 block text-sm font-medium text-gray-700">
                     Barcode
                   </label>
 
                   <input
+                    id="product-barcode"
                     name="barcode"
                     value={formData.barcode}
                     onChange={handleChange}
                     placeholder="Enter barcode"
+                    maxLength={100}
                     className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                   />
                 </div>
@@ -772,14 +842,17 @@ export default function Products() {
                 {/* CATEGORY */}
 
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-gray-700">
+                  <label htmlFor="product-category" className="mb-1.5 block text-sm font-medium text-gray-700">
                     Category *
                   </label>
 
                   <select
+                    id="product-category"
                     name="categoryId"
                     value={formData.categoryId}
                     onChange={handleChange}
+                    required
+                    disabled={categoriesLoading}
                     className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                   >
                     <option value="">
@@ -800,18 +873,20 @@ export default function Products() {
                 {/* PRICE */}
 
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-gray-700">
+                  <label htmlFor="product-price" className="mb-1.5 block text-sm font-medium text-gray-700">
                     Selling Price *
                   </label>
 
                   <input
+                    id="product-price"
                     type="number"
                     name="price"
-                    min="0"
+                    min="0.01"
                     step="0.01"
                     value={formData.price}
                     onChange={handleChange}
                     placeholder="0.00"
+                    required
                     className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                   />
                 </div>
@@ -819,11 +894,12 @@ export default function Products() {
                 {/* COST */}
 
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-gray-700">
+                  <label htmlFor="product-cost-price" className="mb-1.5 block text-sm font-medium text-gray-700">
                     Cost Price *
                   </label>
 
                   <input
+                    id="product-cost-price"
                     type="number"
                     name="costPrice"
                     min="0"
@@ -831,6 +907,7 @@ export default function Products() {
                     value={formData.costPrice}
                     onChange={handleChange}
                     placeholder="0.00"
+                    required
                     className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                   />
                 </div>
@@ -838,35 +915,45 @@ export default function Products() {
                 {/* STOCK */}
 
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-gray-700">
-                    Stock
+                  <label htmlFor="product-stock" className="mb-1.5 block text-sm font-medium text-gray-700">
+                    {editingProduct ? "Stock (managed in Inventory)" : "Initial Stock"}
                   </label>
 
                   <input
+                    id="product-stock"
                     type="number"
                     name="stock"
                     min="0"
+                    step="1"
                     value={formData.stock}
                     onChange={handleChange}
                     placeholder="0"
+                    disabled={Boolean(editingProduct)}
                     className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                   />
+                  {editingProduct && (
+                    <p className="mt-1 text-xs text-gray-500">
+                      Use Inventory transactions to change stock.
+                    </p>
+                  )}
                 </div>
               </div>
 
               {/* DESCRIPTION */}
 
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-gray-700">
+                <label htmlFor="product-description" className="mb-1.5 block text-sm font-medium text-gray-700">
                   Description
                 </label>
 
                 <textarea
+                  id="product-description"
                   name="description"
                   value={formData.description}
                   onChange={handleChange}
                   rows={4}
                   placeholder="Enter product description"
+                  maxLength={1000}
                   className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                 />
               </div>
@@ -895,6 +982,7 @@ export default function Products() {
                 <button
                   type="button"
                   onClick={closeModal}
+                  disabled={saving}
                   className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
                 >
                   Cancel
@@ -902,9 +990,12 @@ export default function Products() {
 
                 <button
                   type="submit"
-                  className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+                  disabled={saving}
+                  className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {editingProduct
+                  {saving
+                    ? "Saving..."
+                    : editingProduct
                     ? "Update Product"
                     : "Create Product"}
                 </button>
