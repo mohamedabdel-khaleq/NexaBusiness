@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  Activity,
+  ArrowRight,
   ArrowDownRight,
   ArrowUpRight,
   Boxes,
@@ -23,6 +25,10 @@ import {
   getDashboardData,
   getSalesByPeriod,
 } from "../services/dashboard.service";
+import {
+  buildSalesTrendSeries,
+  getSalesStatusSummary,
+} from "../services/dashboard.helpers";
 
 {/*HELPERS*/}
 function formatCurrency(value) {
@@ -218,6 +224,7 @@ export default function Dashboard() {
 
     try {
       setRefreshing(true);
+      setError("");
 
       const result =
         await getDashboardData(token);
@@ -278,8 +285,8 @@ export default function Dashboard() {
         changeLabel: "vs same period last month",
         positive: (data.revenueChangePercent ?? 0) >= 0,
         icon: DollarSign,
-        iconBg: "bg-emerald-50",
-        iconColor: "text-emerald-600",
+        iconBg: "bg-indigo-50",
+        iconColor: "text-indigo-800",
       },
       {
         title: "Sales this month",
@@ -289,23 +296,23 @@ export default function Dashboard() {
         positive: (data.salesChangePercent ?? 0) >= 0,
         icon: ShoppingCart,
         iconBg: "bg-blue-50",
-        iconColor: "text-blue-600",
+        iconColor: "text-blue-700",
       },
       {
-        title: "Products",
+        title: "Inventory items",
         value: data.totalProducts ?? 0,
-        detail: `${data.lowStockProducts ?? 0} low in stock`,
-        icon: Package,
-        iconBg: "bg-violet-50",
-        iconColor: "text-violet-600",
+        detail: `${data.lowStockProducts ?? 0} low-stock products`,
+        icon: Boxes,
+        iconBg: "bg-slate-100",
+        iconColor: "text-slate-700",
       },
       {
         title: "Customers",
         value: data.totalCustomers ?? 0,
         detail: `${data.newCustomersThisMonth ?? 0} added this month`,
         icon: Users,
-        iconBg: "bg-amber-50",
-        iconColor: "text-amber-600",
+        iconBg: "bg-cyan-50",
+        iconColor: "text-cyan-800",
       },
     ];
   }, [dashboardData]);
@@ -319,16 +326,20 @@ export default function Dashboard() {
       )
       .slice(0, 5);
   }, [salesData]);
+  const recentOrderStatuses = useMemo(
+    () => getSalesStatusSummary(recentSales),
+    [recentSales]
+  );
 
   if (loading) {
     return <DashboardSkeleton />;
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div>
-          <div className="flex items-center gap-2 text-sm text-slate-400">
+          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-sm">
             <CalendarDays size={16} />
 
             <span>
@@ -353,7 +364,7 @@ export default function Dashboard() {
           type="button"
           onClick={handleRefresh}
           disabled={refreshing}
-          className="inline-flex w-fit items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex w-fit items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-indigo-200 hover:text-indigo-900 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <RefreshCw
             size={17}
@@ -373,8 +384,19 @@ export default function Dashboard() {
       {/*ERROR*/}
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
-          {error}
+        <div
+          className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-white px-4 py-4 text-sm text-red-700 shadow-sm sm:flex-row sm:items-center sm:justify-between"
+          role="alert"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="w-fit rounded-lg bg-red-50 px-3 py-2 font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-60"
+          >
+            Try again
+          </button>
         </div>
       )}
 
@@ -390,36 +412,39 @@ export default function Dashboard() {
 
       <section
         aria-label="Additional business metrics"
-        className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-3"
       >
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">Today’s revenue</p>
-          <p className="mt-1 font-bold text-slate-900">
+        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Today’s revenue</p>
+          <p className="mt-2 text-lg font-bold text-slate-900">
             {formatCurrency(dashboardData?.todayRevenue)}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {dashboardData?.todaySales ?? 0} completed orders
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">
+        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Average order value
           </p>
-          <p className="mt-1 font-bold text-slate-900">
+          <p className="mt-2 text-lg font-bold text-slate-900">
             {formatCurrency(dashboardData?.averageOrderValue)}
           </p>
+          <p className="mt-1 text-xs text-slate-500">Across completed sales</p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <p className="text-xs font-medium text-slate-500">
+        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Outstanding balance
           </p>
-          <p className="mt-1 font-bold text-slate-900">
+          <p className="mt-2 text-lg font-bold text-slate-900">
             {formatCurrency(dashboardData?.totalOutstandingAmount)}
           </p>
+          <p className="mt-1 text-xs text-slate-500">Remaining on completed sales</p>
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="grid min-w-0 gap-5 xl:grid-cols-2">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
@@ -461,17 +486,26 @@ export default function Dashboard() {
             ))}
           </ul>
         ) : (
-          <p className="mt-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-            No active products are at the low-stock threshold.
-          </p>
+          dashboardData?.lowStockProducts === 0 ? (
+            <p className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+              No active products are at the low-stock threshold.
+            </p>
+          ) : (
+            <p className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+              Inventory alerts are not available right now.
+            </p>
+          )
         )}
-      </section>
+        </section>
+        <RecentActivityPanel sales={recentSales} unavailable={salesError} />
+      </div>
 
       {/*SALES OVERVIEW*/}
-      <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="grid min-w-0 gap-5 2xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,0.8fr)]">
+        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50">
                 <TrendingUp
                   size={18}
@@ -492,7 +526,7 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1">
             {[
               ["7D", "7D"],
               ["30D", "30D"],
@@ -510,8 +544,8 @@ export default function Dashboard() {
                 }
                 className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
                   selectedPeriod === value
-                    ? "bg-slate-900 text-white shadow-sm"
-                    : "text-slate-500 hover:bg-slate-100"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-500 hover:text-slate-900"
                 }`}
               >
                 {label}
@@ -522,7 +556,7 @@ export default function Dashboard() {
 
         <div className="p-5 sm:p-6">
           {salesLoading ? (
-            <div className="flex h-[380px] items-center justify-center">
+            <div className="flex min-h-[360px] items-center justify-center">
               <div className="text-center">
                 <RefreshCw
                   size={25}
@@ -535,7 +569,7 @@ export default function Dashboard() {
               </div>
             </div>
           ) : chartError ? (
-            <p className="flex h-[380px] items-center justify-center text-sm text-red-600">
+            <p className="flex min-h-[360px] items-center justify-center text-sm text-red-600" role="alert">
               {chartError}
             </p>
           ) : (
@@ -546,7 +580,14 @@ export default function Dashboard() {
             />
           )}
         </div>
-      </section>
+        </section>
+        <OrderStatusPanel
+          statuses={recentOrderStatuses}
+          total={recentSales.length}
+          unavailable={salesError}
+          onViewSales={() => navigate("/sales")}
+        />
+      </div>
 
       {/*QUICK ACTIONS*/}
       <section>
@@ -741,103 +782,21 @@ function SalesChart({
   period,
   range,
 }) {
-  const chartData = useMemo(() => {
-    if (!range?.from || !range?.to) {
-      return [];
-    }
-
-    const firstDate = new Date(`${range.from}T00:00:00.000Z`);
-    const lastDate = new Date(`${range.to}T00:00:00.000Z`);
-    if (
-      Number.isNaN(firstDate.getTime()) ||
-      Number.isNaN(lastDate.getTime()) ||
-      firstDate > lastDate
-    ) {
-      return [];
-    }
-
-    const result = [];
-    for (
-      const date = new Date(firstDate);
-      date <= lastDate;
-      date.setUTCDate(date.getUTCDate() + 1)
-    ) {
-      const key = date.toISOString().slice(0, 10);
-
-      result.push({
-        date: key,
-        amount: 0,
-      });
-    }
-
-    if (Array.isArray(sales)) {
-      sales.forEach((sale) => {
-        const saleDateValue = sale?.date || sale?.createdAt;
-
-        if (!saleDateValue) {
-          return;
-        }
-
-        const saleDate = sale.date
-          ? new Date(`${sale.date}T00:00:00.000Z`)
-          : new Date(sale.createdAt);
-
-        if (
-          Number.isNaN(
-            saleDate.getTime()
-          )
-        ) {
-          return;
-        }
-
-        const key = sale.date || saleDate.toISOString().slice(0, 10);
-
-        const amount = Number(
-          sale.amount ?? sale.totalAmount ?? 0
-        );
-
-        const day = result.find(
-          (item) =>
-            item.date === key
-        );
-
-        if (day) {
-          day.amount += amount;
-        }
-      });
-    }
-
-    return result;
-  }, [sales, range]);
-
-  const displayData = useMemo(() => {
-    if (
-      period === "7D" ||
-      period === "30D"
-    ) {
-      return chartData;
-    }
-
-    if (
-      period === "3M" ||
-      period === "6M"
-    ) {
-      return groupByWeeks(
-        chartData
-      );
-    }
-
-    return groupByMonths(
-      chartData
-    );
-  }, [chartData, period]);
+  const displayData = useMemo(
+    () => buildSalesTrendSeries(sales, range, period),
+    [sales, range, period]
+  );
 
   const totalSales =
-    chartData.reduce(
+    displayData.reduce(
       (sum, item) =>
         sum + item.amount,
       0
     );
+  const totalOrders = displayData.reduce(
+    (sum, item) => sum + item.salesCount,
+    0
+  );
 
   const maxValue = Math.max(
     ...displayData.map(
@@ -846,10 +805,7 @@ function SalesChart({
     1
   );
 
-  const chartWidth = Math.max(
-    950,
-    displayData.length * 42
-  );
+  const chartWidth = Math.max(740, displayData.length * 28);
 
   const chartHeight = 360;
 
@@ -872,23 +828,24 @@ function SalesChart({
     paddingTop +
     graphHeight;
 
-  const slotWidth =
-    graphWidth /
-    displayData.length;
+  const slotWidth = displayData.length
+    ? graphWidth / displayData.length
+    : 0;
 
   const barWidth =
     period === "30D"
       ? Math.min(
-          18,
+          14,
           slotWidth * 0.55
         )
       : Math.min(
-          32,
+          24,
           slotWidth * 0.6
         );
 
   return (
-    <div>
+    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.8fr)]">
+    <div className="min-w-0 rounded-2xl bg-slate-50/80 p-4 sm:p-5">
       {/*CHART*/}
       <div className="mb-5 flex items-center justify-between">
         <div>
@@ -913,13 +870,13 @@ function SalesChart({
       </div>
 
       {/*SCROLLABLE CHART*/}
-      <div className="w-full overflow-x-auto rounded-xl bg-slate-50/60">
+      <div className="w-full overflow-x-auto rounded-xl bg-white">
         <svg
           width="100%"
           height={chartHeight}
           viewBox={`0 0 ${chartWidth} ${chartHeight}`}
           preserveAspectRatio="none"
-          className="min-w-[950px]"
+          className="min-w-[700px]"
         >
           {/*HORIZONTAL GRID*/}
           {[0, 1, 2, 3, 4].map(
@@ -1173,68 +1130,300 @@ function SalesChart({
         </div>
 
         <p className="text-xs text-slate-400">
-          {chartData.filter(
-            (item) =>
-              item.amount > 0
-          ).length}{" "}
-          active sales days
+          {displayData.filter((item) => item.amount > 0).length} active{" "}
+          {period === "7D" || period === "30D" ? "days" : "periods"}
         </p>
       </div>
+    </div>
+    <SalesVolumeChart
+      data={displayData}
+      totalOrders={totalOrders}
+      period={period}
+    />
     </div>
   );
 }
 
-{/*WEEK GROUPING*/}
-function groupByWeeks(data) {
-  const result = [];
-  for (
-    let i = 0;
-    i < data.length;
-    i += 7
-  ) {
-    const week = data.slice(
-      i,
-      i + 7
-    );
+function SalesVolumeChart({ data, totalOrders, period }) {
+  const width = 560;
+  const height = 260;
+  const padding = { top: 20, right: 16, bottom: 42, left: 38 };
+  const graphWidth = width - padding.left - padding.right;
+  const graphHeight = height - padding.top - padding.bottom;
+  const maxValue = Math.max(
+    1,
+    ...data.map((item) => item.salesCount)
+  );
+  const points = data.map((item, index) => {
+    const x =
+      padding.left +
+      (data.length <= 1
+        ? graphWidth / 2
+        : (index / (data.length - 1)) * graphWidth);
+    const y =
+      padding.top +
+      graphHeight -
+      (item.salesCount / maxValue) * graphHeight;
 
-    if (!week.length) {
-      continue;
-    }
+    return { ...item, x, y };
+  });
+  const labelStep = Math.max(1, Math.ceil(data.length / 5));
 
-    result.push({
-      date: week[0].date,
-      amount: week.reduce(
-        (sum, item) =>
-          sum + item.amount,
-        0
-      ),
-    });
-  }
+  return (
+    <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-bold text-slate-900">Sales volume</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Orders per day · {period}
+          </p>
+        </div>
+        <div className="rounded-xl bg-indigo-50 px-3 py-2 text-right">
+          <p className="text-lg font-bold text-indigo-900">{totalOrders}</p>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-indigo-700">
+            Orders
+          </p>
+        </div>
+      </div>
 
-  return result;
+      {totalOrders === 0 || data.length === 0 ? (
+        <div className="flex min-h-[220px] flex-col items-center justify-center text-center">
+          <ShoppingCart size={26} className="text-slate-300" />
+          <p className="mt-3 text-sm font-semibold text-slate-700">
+            No sales in this period
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Orders will appear here when recorded.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <svg
+            role="img"
+            aria-label={`Sales volume trend for ${period}`}
+            viewBox={`0 0 ${width} ${height}`}
+            className="h-[220px] w-full overflow-visible"
+          >
+            <title>Sales volume by date</title>
+            {[0, 1, 2, 3].map((tick) => {
+              const y =
+                padding.top + (graphHeight / 3) * tick;
+              const value = Math.ceil(maxValue * (1 - tick / 3));
+
+              return (
+                <g key={tick}>
+                  <line
+                    x1={padding.left}
+                    y1={y}
+                    x2={width - padding.right}
+                    y2={y}
+                    stroke="#e2e8f0"
+                    strokeDasharray="4 5"
+                  />
+                  <text
+                    x={padding.left - 9}
+                    y={y + 4}
+                    textAnchor="end"
+                    fontSize="10"
+                    fill="#94a3b8"
+                  >
+                    {value}
+                  </text>
+                </g>
+              );
+            })}
+            {points.length > 1 && (
+              <polyline
+                fill="none"
+                stroke="#1e3a8a"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                points={points.map(({ x, y }) => `${x},${y}`).join(" ")}
+              />
+            )}
+            {points.map((point, index) => (
+              <g key={point.date}>
+                <circle
+                  cx={point.x}
+                  cy={point.y}
+                  r="3.5"
+                  fill="#fff"
+                  stroke="#1e3a8a"
+                  strokeWidth="2"
+                >
+                  <title>
+                    {`${formatChartDate(point.date)}: ${point.salesCount} orders`}
+                  </title>
+                </circle>
+                {(index % labelStep === 0 || index === points.length - 1) && (
+                  <text
+                    x={point.x}
+                    y={height - 12}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fill="#64748b"
+                  >
+                    {formatChartDate(point.date)}
+                  </text>
+                )}
+              </g>
+            ))}
+          </svg>
+          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+            <span>Orders recorded</span>
+            <span className="font-semibold text-slate-700">{totalOrders}</span>
+          </div>
+        </div>
+      )}
+    </section>
+  );
 }
 
-{/*MONTH GROUPING*/}
-function groupByMonths(data) {
-  const grouped = {};
-  data.forEach((item) => {
-    const month =
-      item.date.slice(0, 7);
+function OrderStatusPanel({ statuses, total, unavailable, onViewSales }) {
+  const colors = {
+    COMPLETED: "bg-emerald-500",
+    DELIVERED: "bg-emerald-500",
+    PROCESSING: "bg-blue-600",
+    PENDING: "bg-amber-500",
+    CANCELLED: "bg-rose-500",
+  };
 
-    if (!grouped[month]) {
-      grouped[month] = 0;
-    }
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-800">
+              <ShoppingCart size={18} />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Order status
+              </h2>
+              <p className="text-xs text-slate-500">
+                Latest {total} {total === 1 ? "sale" : "sales"}
+              </p>
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onViewSales}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-800 hover:text-indigo-950"
+        >
+          All sales <ArrowRight size={14} />
+        </button>
+      </div>
 
-    grouped[month] += item.amount;
-  });
+      {unavailable ? (
+        <p className="mt-5 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800" role="alert">
+          Order status data is temporarily unavailable.
+        </p>
+      ) : total === 0 ? (
+        <div className="mt-5 flex min-h-36 flex-col items-center justify-center rounded-xl bg-slate-50 text-center">
+          <ShoppingCart size={24} className="text-slate-300" />
+          <p className="mt-2 text-sm font-semibold text-slate-700">
+            No orders to summarize
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Status counts appear after the first sale.
+          </p>
+        </div>
+      ) : (
+        <ul className="mt-5 space-y-4">
+          {statuses.map(({ status, count }) => (
+            <li key={status}>
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <span className="text-sm font-medium capitalize text-slate-700">
+                  {status.toLowerCase().replaceAll("_", " ")}
+                </span>
+                <span className="text-sm font-bold tabular-nums text-slate-900">
+                  {count}
+                </span>
+              </div>
+              <div
+                className="h-2 overflow-hidden rounded-full bg-slate-100"
+                role="progressbar"
+                aria-label={`${status.toLowerCase()} orders`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round((count / total) * 100)}
+              >
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    colors[status] || "bg-slate-500"
+                  }`}
+                  style={{ width: `${(count / total) * 100}%` }}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-5 border-t border-slate-100 pt-4 text-xs text-slate-500">
+        Snapshot based on the most recent sales returned by the API.
+      </p>
+    </section>
+  );
+}
 
-  return Object.entries(
-    grouped
-  ).map(
-    ([month, amount]) => ({
-      date: `${month}-01`,
-      amount,
-    })
+function RecentActivityPanel({ sales, unavailable }) {
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <div className="flex items-center gap-3">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-800">
+          <Activity size={18} />
+        </div>
+        <div>
+          <h2 className="text-base font-bold text-slate-900">
+            Recent business activity
+          </h2>
+          <p className="text-xs text-slate-500">Latest sales events</p>
+        </div>
+      </div>
+
+      {unavailable ? (
+        <p className="mt-5 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800" role="alert">
+          Recent activity is temporarily unavailable.
+        </p>
+      ) : sales.length === 0 ? (
+        <div className="mt-5 flex min-h-36 flex-col items-center justify-center rounded-xl bg-slate-50 text-center">
+          <Activity size={24} className="text-slate-300" />
+          <p className="mt-2 text-sm font-semibold text-slate-700">
+            No recent activity
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            New sales will appear here.
+          </p>
+        </div>
+      ) : (
+        <ol className="mt-4 divide-y divide-slate-100">
+          {sales.slice(0, 4).map((sale) => (
+            <li key={sale.id} className="flex items-start gap-3 py-3">
+              <span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-800">
+                <ShoppingCart size={15} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-slate-800">
+                  Sale #{String(sale.id).padStart(4, "0")}{" "}
+                  <span className="font-normal text-slate-500">
+                    · {sale.status?.toLowerCase() || "recorded"}
+                  </span>
+                </p>
+                <p className="mt-1 truncate text-xs text-slate-500">
+                  {sale.customer?.name || "Walk-in customer"} ·{" "}
+                  {formatDate(sale.createdAt)} at {formatTime(sale.createdAt)}
+                </p>
+              </div>
+              <span className="shrink-0 text-xs font-bold text-slate-800">
+                {formatCurrency(sale.totalAmount)}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 
