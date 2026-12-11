@@ -81,6 +81,12 @@ function formatTime(date) {
   }).format(new Date(date));
 }
 
+function getSalesBucketLabel(period) {
+  if (period === "3M" || period === "6M") return "week";
+  if (period === "1Y") return "month";
+  return "day";
+}
+
 {/*DASHBOARD*/}
 export default function Dashboard() {
   const { user, token } = useAuth();
@@ -330,6 +336,10 @@ export default function Dashboard() {
     () => getSalesStatusSummary(recentSales),
     [recentSales]
   );
+  const salesTrendSeries = useMemo(
+    () => buildSalesTrendSeries(trendData, trendRange, selectedPeriod),
+    [trendData, trendRange, selectedPeriod]
+  );
 
   if (loading) {
     return <DashboardSkeleton />;
@@ -501,7 +511,7 @@ export default function Dashboard() {
       </div>
 
       {/*SALES OVERVIEW*/}
-      <div className="grid min-w-0 gap-5 2xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,0.8fr)]">
+      <div className="grid min-w-0 gap-5">
         <section className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
@@ -574,19 +584,30 @@ export default function Dashboard() {
             </p>
           ) : (
             <SalesChart
-              sales={trendData}
+              data={salesTrendSeries}
               period={selectedPeriod}
-              range={trendRange}
             />
           )}
         </div>
         </section>
-        <OrderStatusPanel
-          statuses={recentOrderStatuses}
-          total={recentSales.length}
-          unavailable={salesError}
-          onViewSales={() => navigate("/sales")}
-        />
+        <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)]">
+          <SalesVolumeChart
+            data={salesTrendSeries}
+            totalOrders={salesTrendSeries.reduce(
+              (sum, item) => sum + item.salesCount,
+              0
+            )}
+            period={selectedPeriod}
+            loading={salesLoading}
+            error={chartError}
+          />
+          <OrderStatusPanel
+            statuses={recentOrderStatuses}
+            total={recentSales.length}
+            unavailable={salesError}
+            onViewSales={() => navigate("/sales")}
+          />
+        </div>
       </div>
 
       {/*QUICK ACTIONS*/}
@@ -777,15 +798,9 @@ export default function Dashboard() {
 }
 
 {/*SALES CHART*/}
-function SalesChart({
-  sales,
-  period,
-  range,
-}) {
-  const displayData = useMemo(
-    () => buildSalesTrendSeries(sales, range, period),
-    [sales, range, period]
-  );
+function SalesChart({ data, period }) {
+  const displayData = data;
+  const bucketLabel = getSalesBucketLabel(period);
 
   const totalSales =
     displayData.reduce(
@@ -793,19 +808,17 @@ function SalesChart({
         sum + item.amount,
       0
     );
-  const totalOrders = displayData.reduce(
-    (sum, item) => sum + item.salesCount,
-    0
-  );
-
   const maxValue = Math.max(
     ...displayData.map(
       (item) => item.amount
     ),
     1
   );
+  const activePeriods = displayData.filter(
+    (item) => item.amount > 0
+  ).length;
 
-  const chartWidth = Math.max(740, displayData.length * 28);
+  const chartWidth = 760;
 
   const chartHeight = 360;
 
@@ -844,7 +857,6 @@ function SalesChart({
         );
 
   return (
-    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.8fr)]">
     <div className="min-w-0 rounded-2xl bg-slate-50/80 p-4 sm:p-5">
       {/*CHART*/}
       <div className="mb-5 flex items-center justify-between">
@@ -869,14 +881,13 @@ function SalesChart({
         </div>
       </div>
 
-      {/*SCROLLABLE CHART*/}
-      <div className="w-full overflow-x-auto rounded-xl bg-white">
+      <div className="w-full overflow-x-auto rounded-xl bg-white lg:overflow-x-hidden">
         <svg
           width="100%"
           height={chartHeight}
           viewBox={`0 0 ${chartWidth} ${chartHeight}`}
           preserveAspectRatio="none"
-          className="min-w-[700px]"
+          className="block min-w-[560px] lg:min-w-0"
         >
           {/*HORIZONTAL GRID*/}
           {[0, 1, 2, 3, 4].map(
@@ -1130,21 +1141,17 @@ function SalesChart({
         </div>
 
         <p className="text-xs text-slate-400">
-          {displayData.filter((item) => item.amount > 0).length} active{" "}
-          {period === "7D" || period === "30D" ? "days" : "periods"}
+          {activePeriods} active{" "}
+          {bucketLabel}
+          {activePeriods === 1 ? "" : "s"}
         </p>
       </div>
-    </div>
-    <SalesVolumeChart
-      data={displayData}
-      totalOrders={totalOrders}
-      period={period}
-    />
     </div>
   );
 }
 
-function SalesVolumeChart({ data, totalOrders, period }) {
+function SalesVolumeChart({ data, totalOrders, period, loading, error }) {
+  const bucketLabel = getSalesBucketLabel(period);
   const width = 560;
   const height = 260;
   const padding = { top: 20, right: 16, bottom: 42, left: 38 };
@@ -1154,6 +1161,7 @@ function SalesVolumeChart({ data, totalOrders, period }) {
     1,
     ...data.map((item) => item.salesCount)
   );
+  const tickCount = Math.min(maxValue, 4);
   const points = data.map((item, index) => {
     const x =
       padding.left +
@@ -1170,12 +1178,12 @@ function SalesVolumeChart({ data, totalOrders, period }) {
   const labelStep = Math.max(1, Math.ceil(data.length / 5));
 
   return (
-    <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+    <section className="h-full min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-bold text-slate-900">Sales volume</p>
           <p className="mt-1 text-xs text-slate-500">
-            Orders per day · {period}
+            Orders per {bucketLabel} · {period}
           </p>
         </div>
         <div className="rounded-xl bg-indigo-50 px-3 py-2 text-right">
@@ -1186,7 +1194,18 @@ function SalesVolumeChart({ data, totalOrders, period }) {
         </div>
       </div>
 
-      {totalOrders === 0 || data.length === 0 ? (
+      {loading ? (
+        <div className="flex min-h-[220px] items-center justify-center text-sm text-slate-500">
+          Loading sales volume...
+        </div>
+      ) : error ? (
+        <p
+          className="flex min-h-[220px] items-center justify-center text-center text-sm text-red-600"
+          role="alert"
+        >
+          {error}
+        </p>
+      ) : totalOrders === 0 || data.length === 0 ? (
         <div className="flex min-h-[220px] flex-col items-center justify-center text-center">
           <ShoppingCart size={26} className="text-slate-300" />
           <p className="mt-3 text-sm font-semibold text-slate-700">
@@ -1197,18 +1216,22 @@ function SalesVolumeChart({ data, totalOrders, period }) {
           </p>
         </div>
       ) : (
-        <div className="mt-4">
+        <div className="mt-4 min-w-0">
           <svg
             role="img"
             aria-label={`Sales volume trend for ${period}`}
             viewBox={`0 0 ${width} ${height}`}
-            className="h-[220px] w-full overflow-visible"
+            className="block h-auto w-full"
           >
             <title>Sales volume by date</title>
-            {[0, 1, 2, 3].map((tick) => {
+            {Array.from({ length: tickCount + 1 }, (_, tick) => {
+              const value = Math.round(
+                maxValue - (maxValue / tickCount) * tick
+              );
               const y =
-                padding.top + (graphHeight / 3) * tick;
-              const value = Math.ceil(maxValue * (1 - tick / 3));
+                padding.top +
+                graphHeight -
+                (value / maxValue) * graphHeight;
 
               return (
                 <g key={tick}>
@@ -1247,13 +1270,15 @@ function SalesVolumeChart({ data, totalOrders, period }) {
                 <circle
                   cx={point.x}
                   cy={point.y}
-                  r="3.5"
-                  fill="#fff"
-                  stroke="#1e3a8a"
+                  r={point.salesCount === 0 ? "3.5" : "4"}
+                  fill={point.salesCount === 0 ? "#fff" : "#1e3a8a"}
+                  stroke={point.salesCount === 0 ? "#94a3b8" : "#1e3a8a"}
                   strokeWidth="2"
                 >
                   <title>
-                    {`${formatChartDate(point.date)}: ${point.salesCount} orders`}
+                    {point.salesCount === 0
+                      ? `${formatChartDate(point.date)}: no sales`
+                      : `${formatChartDate(point.date)}: ${point.salesCount} orders`}
                   </title>
                 </circle>
                 {(index % labelStep === 0 || index === points.length - 1) && (
@@ -1270,9 +1295,15 @@ function SalesVolumeChart({ data, totalOrders, period }) {
               </g>
             ))}
           </svg>
-          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
-            <span>Orders recorded</span>
-            <span className="font-semibold text-slate-700">{totalOrders}</span>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
+            <span className="inline-flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-indigo-900" />
+              Daily orders
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full border border-slate-400 bg-white" />
+              Zero-order periods
+            </span>
           </div>
         </div>
       )}
@@ -1281,16 +1312,8 @@ function SalesVolumeChart({ data, totalOrders, period }) {
 }
 
 function OrderStatusPanel({ statuses, total, unavailable, onViewSales }) {
-  const colors = {
-    COMPLETED: "bg-emerald-500",
-    DELIVERED: "bg-emerald-500",
-    PROCESSING: "bg-blue-600",
-    PENDING: "bg-amber-500",
-    CANCELLED: "bg-rose-500",
-  };
-
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <section className="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-3">
@@ -1331,40 +1354,136 @@ function OrderStatusPanel({ statuses, total, unavailable, onViewSales }) {
           </p>
         </div>
       ) : (
-        <ul className="mt-5 space-y-4">
-          {statuses.map(({ status, count }) => (
-            <li key={status}>
-              <div className="mb-2 flex items-center justify-between gap-3">
-                <span className="text-sm font-medium capitalize text-slate-700">
-                  {status.toLowerCase().replaceAll("_", " ")}
-                </span>
-                <span className="text-sm font-bold tabular-nums text-slate-900">
-                  {count}
-                </span>
-              </div>
-              <div
-                className="h-2 overflow-hidden rounded-full bg-slate-100"
-                role="progressbar"
-                aria-label={`${status.toLowerCase()} orders`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round((count / total) * 100)}
-              >
-                <div
-                  className={`h-full rounded-full transition-all ${
-                    colors[status] || "bg-slate-500"
-                  }`}
-                  style={{ width: `${(count / total) * 100}%` }}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
+        <SalesStatusDonut statuses={statuses} total={total} />
       )}
-      <p className="mt-5 border-t border-slate-100 pt-4 text-xs text-slate-500">
+      <p className="mt-auto border-t border-slate-100 pt-4 text-xs text-slate-500">
         Snapshot based on the most recent sales returned by the API.
       </p>
     </section>
+  );
+}
+
+function SalesStatusDonut({ statuses, total }) {
+  const colors = {
+    COMPLETED: "#059669",
+    DELIVERED: "#0f766e",
+    PROCESSING: "#2563eb",
+    PENDING: "#d97706",
+    CANCELLED: "#e11d48",
+    REFUNDED: "#7c3aed",
+    RETURNED: "#9333ea",
+    UNKNOWN: "#64748b",
+  };
+  const radius = 38;
+  const circumference = 2 * Math.PI * radius;
+  const segments = statuses.reduce((result, { status, count }) => {
+    const percentage = (count / total) * 100;
+    const length = (percentage / 100) * circumference;
+    const previous = result[result.length - 1];
+
+    return [
+      ...result,
+      {
+        status,
+        count,
+        percentage,
+        length,
+        offset: previous ? previous.offset + previous.length : 0,
+      },
+    ];
+  }, []);
+
+  return (
+    <div className="my-4 grid min-w-0 flex-1 content-center grid-cols-[96px_minmax(0,1fr)] items-center gap-4">
+      <div className="w-24">
+        <svg
+          viewBox="0 0 100 100"
+          role="img"
+          aria-label={`Sales status distribution for ${total} recent sales`}
+          className="block h-auto w-full"
+        >
+          <circle
+            cx="50"
+            cy="50"
+            r={radius}
+            fill="none"
+            stroke="#e2e8f0"
+            strokeWidth="12"
+          />
+          <g transform="rotate(-90 50 50)">
+            {segments.map(({ status, count, percentage, length, offset }) => {
+              return (
+                <circle
+                  key={status}
+                  cx="50"
+                  cy="50"
+                  r={radius}
+                  fill="none"
+                  stroke={colors[status] || "#4f46e5"}
+                  strokeWidth="12"
+                  strokeDasharray={`${length} ${circumference - length}`}
+                  strokeDashoffset={-offset}
+                  className="transition-opacity hover:opacity-80"
+                >
+                  <title>
+                    {status.toLowerCase().replaceAll("_", " ")}: {count}{" "}
+                    ({percentage.toFixed(1)}%)
+                  </title>
+                </circle>
+              );
+            })}
+          </g>
+          <text
+            x="50"
+            y="48"
+            textAnchor="middle"
+            className="fill-slate-900 text-[18px] font-bold"
+          >
+            {total}
+          </text>
+          <text
+            x="50"
+            y="62"
+            textAnchor="middle"
+            className="fill-slate-500 text-[7px] font-semibold uppercase tracking-wide"
+          >
+            sales
+          </text>
+        </svg>
+      </div>
+
+      <ul className="min-w-0 space-y-2">
+        {statuses.map(({ status, count }) => {
+          const percentage = (count / total) * 100;
+          const label = status.toLowerCase().replaceAll("_", " ");
+
+          return (
+            <li
+              key={status}
+              className="flex min-w-0 items-center justify-between gap-2"
+              title={`${label}: ${count} (${percentage.toFixed(1)}%)`}
+            >
+              <span className="flex min-w-0 items-center gap-2 text-xs capitalize text-slate-700">
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: colors[status] || "#4f46e5" }}
+                />
+                <span className="truncate">{label}</span>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="text-xs font-bold tabular-nums text-slate-900">
+                  {count}
+                </span>
+                <span className="text-[11px] tabular-nums text-slate-500">
+                  {" "}&middot; {percentage.toFixed(1)}%
+                </span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
