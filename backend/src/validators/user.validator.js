@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { passwordSchema } = require("./auth.validator");
 
 const createUserSchema = z.object({
   name: z
@@ -13,10 +14,7 @@ const createUserSchema = z.object({
     .max(254, "Email must not exceed 254 characters")
     .email("Invalid email address"),
 
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters")
-    .max(72, "Password must not exceed 72 characters"),
+  password: passwordSchema,
 
   roleId: z.coerce
     .number()
@@ -29,7 +27,7 @@ const updateUserSchema = z.object({
 
   email: z.string().trim().max(254).email("Invalid email address").optional(),
 
-  password: z.string().min(8).max(72).optional(),
+  password: passwordSchema.optional(),
 
   roleId: z.coerce
     .number()

@@ -1,16 +1,29 @@
-# React + Vite
+# NexaBusiness Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The frontend is a React application built with Vite. It uses the NexaBusiness
+API for authentication and business data.
 
-Currently, two official plugins are available:
+## Setup and checks
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+See the repository [README](../README.md) for environment configuration,
+development setup, API details, screenshots, and database safety guidance.
 
-## React Compiler
+From this directory:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```powershell
+npm ci
+Copy-Item .env.example .env
+npm run dev
+```
 
-## Expanding the ESLint configuration
+Set `VITE_API_URL` in `.env` to the API base URL, including `/api`, when it
+differs from the local development default. `VITE_*` values are public and
+must not contain secrets.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Run the frontend checks with:
+
+```powershell
+npm test
+npm run lint
+npm run build
+```

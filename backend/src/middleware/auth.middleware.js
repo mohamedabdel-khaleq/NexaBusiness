@@ -1,44 +1,57 @@
 const jwt = require("jsonwebtoken");
+const prisma = require("../config/prisma");
 
-const authMiddleware = (req, res, next) => {
+const authMiddleware = async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader) {
+    return res.status(401).json({
+      message: "Access token is required",
+    });
+  }
+
+  const parts = authHeader.split(" ");
+
+  if (parts.length !== 2 || parts[0] !== "Bearer") {
+    return res.status(401).json({
+      message: "Invalid authorization format",
+    });
+  }
+
+  let decoded;
+
   try {
-    // Get Authorization header
-    const authHeader = req.headers.authorization;
-
-    // Check if token exists
-    if (!authHeader) {
-      return res.status(401).json({
-        message: "Access token is required",
-      });
-    }
-
-    // Check Bearer format
-    const parts = authHeader.split(" ");
-
-    if (parts.length !== 2 || parts[0] !== "Bearer") {
-      return res.status(401).json({
-        message: "Invalid authorization format",
-      });
-    }
-
-    const token = parts[1];
-
-    // Verify token
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET
-    );
-
-    // Save user data in request
-    req.user = decoded;
-
-    // Continue to next middleware / route
-    next();
+    decoded = jwt.verify(parts[1], process.env.JWT_SECRET);
   } catch (error) {
-    console.error("Auth middleware error:", error);
+    console.error("Auth token verification failed:", error);
 
     return res.status(401).json({
       message: "Invalid or expired token",
+    });
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.id },
+      select: { id: true, tokenVersion: true },
+    });
+
+    if (
+      !user ||
+      (decoded.tokenVersion ?? 0) !== user.tokenVersion
+    ) {
+      return res.status(401).json({
+        message: "Invalid or expired token",
+      });
+    }
+
+    req.user = decoded;
+    return next();
+  } catch (error) {
+    console.error("Auth session verification failed:", error);
+
+    return res.status(500).json({
+      message: "Internal server error",
     });
   }
 };

@@ -330,6 +330,13 @@ const updateUser = async (req, res) => {
       updateData.password = await bcrypt.hash(password, 10);
     }
 
+    if (
+      password !== undefined ||
+      (roleId !== undefined && roleId !== existingUser.roleId)
+    ) {
+      updateData.tokenVersion = { increment: 1 };
+    }
+
     const user = await prisma.user.update({
       where: {
         id: userId,
@@ -390,6 +397,7 @@ const updateUserRole = async (req, res) => {
       },
       select: {
         id: true,
+        roleId: true,
         role: {
           select: {
             name: true,
@@ -458,6 +466,9 @@ const updateUserRole = async (req, res) => {
       },
       data: {
         roleId,
+        ...(user.roleId !== roleId && {
+          tokenVersion: { increment: 1 },
+        }),
       },
       select: {
         id: true,

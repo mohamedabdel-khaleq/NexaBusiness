@@ -21,9 +21,10 @@ const managedProducts = new Map();
 const deliveryOrders = new Map();
 const productInventoryTransactions = [];
 const managedRoles = [
-  { id: 11, name: "ADMIN", description: "Administrator" },
-  { id: 29, name: "USER", description: "Standard user" },
-  { id: 42, name: "AUDITOR", description: "Read-only auditor" },
+  { id: 11, name: "ADMIN", description: "Administrator", permissions: [] },
+  { id: 29, name: "USER", description: "Standard user", permissions: [] },
+  { id: 42, name: "AUDITOR", description: "Read-only auditor", permissions: [] },
+  { id: 43, name: "PENDING", description: "Awaiting administrator approval", permissions: [] },
 ];
 let nextCustomerId = 1;
 let nextDepartmentId = 1;
@@ -81,6 +82,7 @@ const createManagedUser = (id, roleId, fields = {}) => {
     name: `Managed User ${id}`,
     email: `managed-${id}@example.test`,
     password: passwordHash,
+    tokenVersion: 0,
     roleId,
     role,
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -180,6 +182,7 @@ const fakePrisma = {
         email: id === 1 ? "admin@example.test" : "reader@example.test",
         password: passwordHash,
         roleId: id === 1 ? 1 : id === 3 ? 3 : 2,
+        tokenVersion: 0,
         role: roleForUser(id),
         _count: { sales: 0, notifications: 0 },
       }, select);
@@ -197,6 +200,17 @@ const fakePrisma = {
           !where?.role?.name || item.role.name === where.role.name
       ).length,
     create: async ({ data, select }) => {
+      if (
+        data.email === "admin@example.test" ||
+        Array.from(managedUsers.values()).some(
+          (item) => item.email === data.email
+        )
+      ) {
+        const error = new Error("Unique constraint failed");
+        error.code = "P2002";
+        throw error;
+      }
+
       const user = createManagedUser(
         nextManagedUserId++,
         data.roleId,
@@ -211,7 +225,12 @@ const fakePrisma = {
         data.roleId === undefined
           ? existing.role
           : managedRoles.find((item) => item.id === data.roleId);
-      const updated = { ...existing, ...data, role };
+      const updatedData = { ...data };
+      if (data.tokenVersion?.increment) {
+        updatedData.tokenVersion =
+          (existing.tokenVersion || 0) + data.tokenVersion.increment;
+      }
+      const updated = { ...existing, ...updatedData, role };
       managedUsers.set(where.id, updated);
       return selectFields(updated, select);
     },
@@ -227,6 +246,17 @@ const fakePrisma = {
         ? managedRoles.find((item) => item.id === where.id)
         : managedRoles.find((item) => item.name === where.name);
       return role ? selectFields(role, select) : null;
+    },
+    upsert: async ({ where, update, create, select }) => {
+      let role = managedRoles.find((item) => item.name === where.name);
+      if (!role) {
+        role = { ...create, id: 43, permissions: [] };
+        managedRoles.push(role);
+      }
+      if (update.permissions?.set?.length === 0) {
+        role.permissions = [];
+      }
+      return selectFields(role, select);
     },
     findMany: async ({ where, select } = {}) =>
       managedRoles
@@ -595,6 +625,7 @@ const tokenFor = (id) =>
       id,
       email: id === 1 ? "admin@example.test" : "reader@example.test",
       roleId: id === 1 ? 1 : id === 3 ? 3 : 2,
+      tokenVersion: 0,
     },
     jwtSecret,
     { expiresIn: "5m" }
@@ -642,6 +673,97 @@ test("authentication returns permissions and rejects invalid credentials", async
     body: { name: "x", email: "invalid", password: "123" },
   });
   assert.equal(invalidRegistration.status, 400);
+});
+
+test("changing a password revokes previous tokens and rotates the current session", async () => {
+  const previousToken = tokenFor(71);
+  const changedPassword = await request("/auth/me/change-password", {
+    method: "POST",
+    token: previousToken,
+    body: {
+      currentPassword: "test-password",
+      newPassword: "new-secure-password",
+    },
+  });
+  assert.equal(changedPassword.status, 200);
+
+  const result = await changedPassword.json();
+  assert.ok(result.token);
+  assert.equal(managedUsers.get(71).tokenVersion, 1);
+
+  const rejectedPreviousToken = await request("/auth/me", {
+    token: previousToken,
+  });
+  assert.equal(rejectedPreviousToken.status, 401);
+
+  const acceptedRotatedToken = await request("/auth/me", {
+    token: result.token,
+  });
+  assert.equal(acceptedRotatedToken.status, 200);
+});
+
+test("changing a user's role revokes their previous access tokens", async () => {
+  const previousToken = tokenFor(71);
+  const roleChange = await request("/users/71/role", {
+    method: "PUT",
+    token: tokenFor(1),
+    body: { roleId: 11 },
+  });
+  assert.equal(roleChange.status, 200);
+  assert.equal(managedUsers.get(71).tokenVersion, 1);
+
+  const staleSession = await request("/auth/me", { token: previousToken });
+  assert.equal(staleSession.status, 401);
+});
+
+test("public registration creates permission-free pending accounts and hides duplicate addresses", async () => {
+  const credentials = {
+    name: "Pending User",
+    email: "pending@example.test",
+    password: "a-long-unique-password",
+  };
+  const created = await request("/auth/register", {
+    method: "POST",
+    body: credentials,
+  });
+  assert.equal(created.status, 202);
+  const createdBody = await created.json();
+  assert.match(createdBody.message, /administrator approval/i);
+
+  const pendingUser = Array.from(managedUsers.values()).find(
+    (item) => item.email === credentials.email
+  );
+  assert.equal(pendingUser.role.name, "PENDING");
+  assert.deepEqual(pendingUser.role.permissions, []);
+
+  const duplicate = await request("/auth/register", {
+    method: "POST",
+    body: credentials,
+  });
+  assert.equal(duplicate.status, created.status);
+  assert.deepEqual(await duplicate.json(), createdBody);
+
+  const login = await request("/auth/login", {
+    method: "POST",
+    body: { email: credentials.email, password: credentials.password },
+  });
+  assert.equal(login.status, 403);
+  assert.match((await login.json()).message, /administrator approval/i);
+
+  const approval = await request(`/users/${pendingUser.id}/role`, {
+    method: "PUT",
+    token: tokenFor(1),
+    body: { roleId: 29 },
+  });
+  assert.equal(approval.status, 200);
+  assert.equal(managedUsers.get(pendingUser.id).tokenVersion, 1);
+
+  const approvedLogin = await request("/auth/login", {
+    method: "POST",
+    body: { email: credentials.email, password: credentials.password },
+  });
+  assert.equal(approvedLogin.status, 200);
+  assert.equal((await approvedLogin.json()).user.roleName, "USER");
 });
 
 test("delivery status updates require sales.manage and preserve denied orders", async () => {
@@ -1130,6 +1252,7 @@ test("user management enforces permissions, supported roles, and account safety"
       [11, "ADMIN"],
       [29, "USER"],
       [42, "AUDITOR"],
+      [43, "PENDING"],
     ]
   );
   assert.ok(listing.users.every((managedUser) => !("password" in managedUser)));

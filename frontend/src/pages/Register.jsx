@@ -32,7 +32,11 @@ const registerSchema = z
     password: z
       .string()
       .min(1, "Password is required")
-      .min(6, "Password must be at least 6 characters"),
+      .min(12, "Password must be at least 12 characters")
+      .refine(
+        (password) => new TextEncoder().encode(password).length <= 72,
+        "Password must not exceed 72 UTF-8 bytes"
+      ),
 
     confirmPassword: z
       .string()
@@ -50,6 +54,7 @@ function Register() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [serverError, setServerError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
 
   const {
     register,
@@ -62,15 +67,16 @@ function Register() {
   const onSubmit = async (data) => {
     setIsLoading(true);
     setServerError("");
+    setSuccessMessage("");
 
     try {
-      await registerUser(
+      const response = await registerUser(
         data.name,
         data.email,
         data.password
       );
 
-      navigate("/login");
+      setSuccessMessage(response.message);
     } catch (error) {
       const message =
         error.response?.data?.message ||
@@ -211,8 +217,19 @@ function Register() {
 
             {/* SERVER ERROR */}
             {serverError && (
-              <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+              <div
+                className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-600"
+                role="alert"
+              >
                 {serverError}
+              </div>
+            )}
+            {successMessage && (
+              <div
+                className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+                role="status"
+              >
+                {successMessage}
               </div>
             )}
 

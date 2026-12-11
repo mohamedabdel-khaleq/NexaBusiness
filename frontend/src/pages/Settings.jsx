@@ -34,7 +34,7 @@ const getErrorMessage = (error) => {
 };
 
 export default function Settings() {
-  const { user, updateUser, token } = useAuth();
+  const { user, updateUser, token, login } = useAuth();
 
   const [activeTab, setActiveTab] = useState("profile");
   const [theme, setTheme] = useState(getThemePreference);
@@ -237,10 +237,13 @@ export default function Settings() {
       return;
     }
 
-    if (passwords.newPassword.length < 6) {
+    if (
+      passwords.newPassword.length < 12 ||
+      new TextEncoder().encode(passwords.newPassword).length > 72
+    ) {
       showNotice(
         "error",
-        "Your new password must be at least 6 characters."
+        "Your new password must be at least 12 characters and at most 72 UTF-8 bytes."
       );
       return;
     }
@@ -269,6 +272,8 @@ export default function Settings() {
         },
         authConfig
       );
+
+      login(user, response.data.token, localStorage.getItem("token") === token);
 
       setPasswords({
         currentPassword: "",
@@ -573,7 +578,8 @@ export default function Settings() {
 
                       <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">
                         Enter your current password before choosing a new
-                        one. Use at least 6 characters.
+                        one. Use at least 12 characters and at most 72 UTF-8
+                        bytes.
                       </p>
                     </div>
                   </div>
@@ -618,7 +624,7 @@ export default function Settings() {
                         value={passwords[item.id]}
                         onChange={handlePasswordChange}
                         placeholder={item.placeholder}
-                        minLength={item.id === "currentPassword" ? undefined : 6}
+                        minLength={item.id === "currentPassword" ? undefined : 12}
                         required
                         className={`${inputClass} pl-12 pr-12`}
                       />

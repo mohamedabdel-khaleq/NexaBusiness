@@ -5,9 +5,15 @@ inventory, customers, employees, payments, delivery, support, and reporting.
 The repository contains a React/Vite frontend and an Express/Prisma API backed
 by PostgreSQL.
 
+The application currently models one business per deployment/database. It has
+no company or tenant boundary in the schema or data-access layer; do not use a
+shared instance for multiple independent companies.
+
 ## Features
 
 - JWT sign-in with database-backed permission checks.
+- Public registration creates permission-free accounts that require
+  administrator approval before sign-in.
 - Product, category, inventory, customer, employee, and sales workflows.
 - POS, payment, delivery, notification, and support-ticket APIs.
 - Dashboard KPIs, sales history chart, recent sales, and low-stock watch.
@@ -200,6 +206,12 @@ store. If the API runs behind a reverse proxy, configure Express to trust only
 the actual proxy hops so limits use client addresses without allowing spoofed
 forwarded headers.
 
+Public registration assigns the `PENDING` role, which has no permissions.
+An administrator must change an account to `USER` or `ADMIN` from User
+Management before it can sign in. Accounts registered before this change may
+already have the `USER` role and its read permissions; review existing accounts
+and reassign roles as appropriate before exposing the API.
+
 ## Checks
 
 Run commands from the relevant project directory:
@@ -272,14 +284,15 @@ explicitly checked `DATABASE_URL`.
 
 1. **Validate and review:** from `backend/`, run `npx prisma validate` and
    inspect all unapplied SQL under `prisma/migrations`. The current release
-   adds `20261127155600_add_sale_status_created_at_index`, which creates an
-   index on `Sale(status, createdAt)`.
+   includes an index on `Sale(status, createdAt)` and adds
+   `User.tokenVersion` (default `0`) for revoking existing sessions after
+   password or role changes.
 2. **Apply migrations:** after confirming the target database and backup, run
    `npm run prisma:deploy`. This applies all pending migrations for the
    configured database; it does not seed permissions. Do not use
    `prisma:migrate` against a production database.
 3. **Create the base roles:** run `npm run roles:seed`. This upserts the
-   `ADMIN` and `USER` role records without changing existing role data or
+   `ADMIN`, `USER`, and `PENDING` role records without changing existing
    permissions.
 4. **Create/update permission records:** run `npm run permissions:seed`.
    This upserts the declared permission names and descriptions; it does not
@@ -296,8 +309,8 @@ explicitly checked `DATABASE_URL`.
    must be 14-72 UTF-8 bytes. The command refuses to proceed unless the
    `ADMIN` role has `users.manage`, and it refuses to create a second
    administrator. Remove the temporary variables afterward. Public
-   registration creates only `USER` accounts; never grant `ADMIN` through
-   public registration.
+   registration creates `PENDING` accounts with no permissions; approve each
+   account by assigning its intended role through User Management.
 7. **Configure deployment secrets:** store `DATABASE_URL` and a strong
    `JWT_SECRET` in the backend hosting secret manager. Configure
    `CORS_ORIGIN` with the exact HTTPS frontend origin(s), comma-separated.
@@ -309,8 +322,7 @@ explicitly checked `DATABASE_URL`.
    verify health, sign-in, role permissions, and critical workflows against
    staging before promoting a release.
 
-No deployment, migration, or permission seed has been run against the
-project's existing or production databases. Migrations and role/permission
-seeds were verified only against a fresh, temporary isolated PostgreSQL test
-cluster. Do not deploy or alter production data without a separate release
-approval, backup, and rollback plan.
+This audit did not connect to or alter any existing or production database.
+The isolated PostgreSQL integration test was not run because no dedicated
+`TEST_DATABASE_URL` was configured. Do not deploy or alter production data
+without a separate release approval, backup, and rollback plan.

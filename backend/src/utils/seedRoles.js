@@ -9,6 +9,10 @@ const roles = [
     name: "USER",
     description: "Standard user",
   },
+  {
+    name: "PENDING",
+    description: "Awaiting administrator approval",
+  },
 ];
 
 async function seedRoles() {

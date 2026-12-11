@@ -182,13 +182,12 @@ function UsersPage() {
       return;
     }
 
-    if (!editingUser && form.password.length < 8) {
-      setFormError("Password must contain at least 8 characters.");
-      return;
-    }
-
-    if (form.password && form.password.length < 8) {
-      setFormError("Password must contain at least 8 characters.");
+    if (
+      (!editingUser || form.password) &&
+      (form.password.length < 12 ||
+        new TextEncoder().encode(form.password).length > 72)
+    ) {
+      setFormError("Password must be at least 12 characters and at most 72 UTF-8 bytes.");
       return;
     }
 
@@ -522,7 +521,8 @@ function UsersPage() {
 
                   const roleName = getUserRoleName(item) || "UNKNOWN";
                   const isAssignableRole =
-                    ASSIGNABLE_USER_ROLES.has(roleName);
+                    ASSIGNABLE_USER_ROLES.has(roleName) ||
+                    roleName === "PENDING";
 
                   return (
                     <tr
@@ -575,6 +575,11 @@ function UsersPage() {
                             }
                             className="max-w-[150px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10"
                           >
+                            {roleName === "PENDING" && (
+                              <option value={String(item.roleId)} disabled>
+                                PENDING — Awaiting approval
+                              </option>
+                            )}
                             {assignableRoles.map((role) => (
                               <option key={role.id} value={String(role.id)}>
                                 {role.name}
@@ -586,6 +591,8 @@ function UsersPage() {
                             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
                               roleName === "ADMIN"
                                 ? "bg-violet-50 text-violet-700"
+                                : roleName === "PENDING"
+                                  ? "bg-amber-50 text-amber-700"
                                 : "bg-emerald-50 text-emerald-700"
                             }`}
                           >
@@ -794,11 +801,11 @@ function UsersPage() {
                       placeholder={
                         editingUser
                           ? "Enter a new password (optional)"
-                          : "At least 8 characters"
+                          : "At least 12 characters"
                       }
                       autoComplete="new-password"
                       required={!editingUser}
-                      minLength={8}
+                      minLength={12}
                       disabled={saving}
                       className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:bg-slate-50"
                     />
@@ -806,7 +813,8 @@ function UsersPage() {
                 </div>
 
                 {(!editingUser ||
-                  ASSIGNABLE_USER_ROLES.has(getUserRoleName(editingUser))) && (
+                  ASSIGNABLE_USER_ROLES.has(getUserRoleName(editingUser)) ||
+                  getUserRoleName(editingUser) === "PENDING") && (
                   <div>
                     <label
                       htmlFor="user-role"
@@ -829,6 +837,12 @@ function UsersPage() {
                       className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:bg-slate-50"
                     >
                       {!editingUser && <option value="">Select a role</option>}
+                      {editingUser &&
+                        getUserRoleName(editingUser) === "PENDING" && (
+                          <option value={String(editingUser.roleId)} disabled>
+                            PENDING — Awaiting approval
+                          </option>
+                        )}
                       {assignableRoles.map((role) => (
                         <option key={role.id} value={String(role.id)}>
                           {String(role.name).toUpperCase() === "ADMIN"

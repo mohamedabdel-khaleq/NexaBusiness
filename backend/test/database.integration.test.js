@@ -194,10 +194,37 @@ test(
           password,
         },
       });
-      assert.equal(registrationResponse.status, 201);
-      const standardLoginResponse = await request("/auth/login", {
+      assert.equal(registrationResponse.status, 202);
+      const pendingUser = await prisma.user.findUniqueOrThrow({
+        where: { email: registeredEmail },
+        include: {
+          role: { include: { permissions: { select: { name: true } } } },
+        },
+      });
+      assert.equal(pendingUser.role.name, "PENDING");
+      assert.deepEqual(pendingUser.role.permissions, []);
+
+      const pendingLoginResponse = await request("/auth/login", {
         method: "POST",
         body: { email: registeredEmail, password },
+      });
+      assert.equal(pendingLoginResponse.status, 403);
+      assert.match(
+        (await pendingLoginResponse.json()).message,
+        /administrator approval/i
+      );
+
+      const standardUserRecord = await prisma.user.create({
+        data: {
+          name: "Isolated Standard User",
+          email: `approved-user-${randomUUID()}@example.test`,
+          password: await bcrypt.hash(password, 10),
+          roleId: standardRole.id,
+        },
+      });
+      const standardLoginResponse = await request("/auth/login", {
+        method: "POST",
+        body: { email: standardUserRecord.email, password },
       });
       assert.equal(standardLoginResponse.status, 200);
       const { token: standardToken, user: standardUser } =

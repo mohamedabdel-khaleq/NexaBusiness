@@ -5,6 +5,7 @@ const { rateLimit } = require("express-rate-limit");
 const prisma = require("../config/prisma");
 const generateToken = require("../utils/jwt");
 const authMiddleware = require("../middleware/auth.middleware");
+const { passwordSchema, registerSchema } = require("../validators/auth.validator");
 
 const router = express.Router();
 const loginRateLimit = rateLimit({
@@ -46,77 +47,50 @@ const rolePermissionSelection = {
     },
   },
 };
+const registrationResponseMessage =
+  "If this address is eligible, the account will await administrator approval. If it already exists, please sign in.";
 
 // REGISTER
 router.post("/register", registrationRateLimit, async (req, res) => {
   try {
-    const { name, email, password } = req.body;
-
-    if (
-      typeof name !== "string" ||
-      name.trim().length < 2 ||
-      typeof email !== "string" ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
-      typeof password !== "string" ||
-      password.length < 6
-    ) {
+    const parsed = registerSchema.safeParse(req.body);
+    if (!parsed.success) {
       return res.status(400).json({
-        message: "Enter a valid name, email, and password of at least 6 characters",
+        message: parsed.error.issues[0]?.message || "Invalid registration details",
       });
     }
 
-    const normalizedEmail = email.trim();
-
-    const existingUser = await prisma.user.findUnique({
-      where: { email: normalizedEmail },
+    const { name, email, password } = parsed.data;
+    const role = await prisma.role.upsert({
+      where: { name: "PENDING" },
+      update: {
+        permissions: { set: [] },
+      },
+      create: {
+        name: "PENDING",
+        description: "Awaiting administrator approval",
+      },
     });
-
-    if (existingUser) {
-      return res.status(409).json({
-        message: "Email already exists",
-      });
-    }
-
-    const role = await prisma.role.findUnique({
-      where: { name: "USER" },
-    });
-
-    if (!role) {
-      return res.status(500).json({
-        message: "Default USER role not found",
-      });
-    }
-
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const user = await prisma.user.create({
-      data: {
-        name: name.trim(),
-        email: normalizedEmail,
-        password: hashedPassword,
-        roleId: role.id,
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        roleId: true,
-      },
-    });
-
-    return res.status(201).json({
-      message: "User registered successfully",
-      user,
-    });
-  } catch (error) {
-    console.error("Register error:", error);
-
-    if (error.code === "P2002") {
-      return res.status(409).json({
-        message: "Email already exists",
+    try {
+      await prisma.user.create({
+        data: {
+          name,
+          email: email.toLowerCase(),
+          password: hashedPassword,
+          roleId: role.id,
+        },
       });
+    } catch (error) {
+      if (error.code !== "P2002") {
+        throw error;
+      }
     }
 
+    return res.status(202).json({ message: registrationResponseMessage });
+  } catch (error) {
+    console.error("Register error:", error);
     return res.status(500).json({
       message: "Internal server error",
     });
@@ -147,6 +121,7 @@ router.post("/login", loginRateLimit, async (req, res) => {
         email: true,
         password: true,
         roleId: true,
+        tokenVersion: true,
         role: {
           select: rolePermissionSelection,
         },
@@ -167,6 +142,12 @@ router.post("/login", loginRateLimit, async (req, res) => {
     if (!isPasswordCorrect) {
       return res.status(401).json({
         message: "Invalid email or password",
+      });
+    }
+
+    if (user.role.name === "PENDING") {
+      return res.status(403).json({
+        message: "Account access is awaiting administrator approval",
       });
     }
 
@@ -333,9 +314,10 @@ router.post(
         });
       }
 
-      if (newPassword.length < 6) {
+      const passwordValidation = passwordSchema.safeParse(newPassword);
+      if (!passwordValidation.success) {
         return res.status(400).json({
-          message: "New password must be at least 6 characters",
+          message: passwordValidation.error.issues[0]?.message || "Invalid password",
         });
       }
 
@@ -365,13 +347,23 @@ router.post(
         10
       );
 
-      await prisma.user.update({
+      const updatedUser = await prisma.user.update({
         where: { id: req.user.id },
-        data: { password: hashedPassword },
+        data: {
+          password: hashedPassword,
+          tokenVersion: { increment: 1 },
+        },
+        select: {
+          id: true,
+          email: true,
+          roleId: true,
+          tokenVersion: true,
+        },
       });
 
       return res.status(200).json({
         message: "Password changed successfully",
+        token: generateToken(updatedUser),
       });
     } catch (error) {
       console.error("Change password error:", error);

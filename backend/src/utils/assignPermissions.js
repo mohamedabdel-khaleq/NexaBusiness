@@ -17,6 +17,11 @@ const assignPermissions = async () => {
         name: "USER",
       },
     });
+    const pendingRole = await prisma.role.findUnique({
+      where: {
+        name: "PENDING",
+      },
+    });
 
     if (!adminRole || !userRole) {
       throw new Error("ADMIN or USER role not found");
@@ -64,6 +69,19 @@ const assignPermissions = async () => {
         },
       },
     });
+
+    if (pendingRole) {
+      await prisma.role.update({
+        where: {
+          id: pendingRole.id,
+        },
+        data: {
+          permissions: {
+            set: [],
+          },
+        },
+      });
+    }
 
     console.log("Permissions assigned successfully");
   } catch (error) {
